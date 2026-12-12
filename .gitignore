@@ -1,0 +1,25 @@
+# Environment & Secrets
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Node / Frontend
+node_modules/
+dist/
+
+# OS
+.DS_Store
+
+# C Build & Coverage Artifacts
+*.gcda
+*.gcno
+*.gcov
+a.out
+
+# Signing Private Key (NEVER ignore keys/ed25519_pub.pem)
+keys/ed25519_priv.pem
+!keys/ed25519_pub.pem

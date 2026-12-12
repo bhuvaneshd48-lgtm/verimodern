@@ -1,0 +1,12 @@
+{
+  "module": "payroll_tax.c",
+  "function_name": "compute_annual_tax",
+  "c_line_range": [14, 48],
+  "side_effects": [],
+  "scrubbed_secrets": ["DUMMY_API_KEY -> __REDACTED_SECRET_1__"],
+  "parameters": [
+    { "name": "gross_salary", "c_type": "double", "min": 0.0, "max": 10000000.0 },
+    { "name": "regime_code", "c_type": "int", "min": 0, "max": 2 }
+  ],
+  "boundary_hints": [0.0, 99999.99, 100000.0, 100000.01, 500000.0]
+}

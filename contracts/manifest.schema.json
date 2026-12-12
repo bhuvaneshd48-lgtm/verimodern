@@ -1,0 +1,20 @@
+{
+  "manifest_version": "1.0",
+  "module": "payroll_tax.c",
+  "verification_mode": "Differential Verification (50 Contract-Guided Cases)",
+  "status": "VERIFIED_AFTER_REPAIR",
+  "repair_attempts_used": 1,
+  "end_to_end_latency_ms": 0,
+  "gcov_c_branch_coverage_pct": 0.0,
+  "artifacts_sha256": {
+    "original_c_source": "",
+    "verified_python3": "",
+    "test_vectors_json": "",
+    "gcov_summary": ""
+  },
+  "signature": {
+    "algorithm": "Ed25519",
+    "trusted_key_id": "strawhats-round2-pinned-ed25519",
+    "signature_b64": ""
+  }
+}
