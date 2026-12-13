@@ -1,0 +1,374 @@
+{
+  "total_mutants": 20,
+  "verimodern_killed": 18,
+  "verimodern_kill_rate_pct": 90.0,
+  "compile_only_killed": 0,
+  "compile_only_kill_rate_pct": 0.0,
+  "elapsed_ms": 25816,
+  "mutants": [
+    {
+      "id": "M01",
+      "module": "payroll_tax.c",
+      "category": "Rounding",
+      "description": "Use Python banker's round() instead of floor(x + 0.5)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 48,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 4,
+        "inputs": {
+          "gross_salary": 100005.0,
+          "regime_code": 1
+        },
+        "c_output": "2501.000000",
+        "python_output": "2500.0"
+      }
+    },
+    {
+      "id": "M02",
+      "module": "payroll_tax.c",
+      "category": "Boundary",
+      "description": "Flip slab boundary <= 99999.99 to < 99999.99",
+      "compile_only_caught": false,
+      "verimodern_killed": false,
+      "pass_count": 50,
+      "total_tests": 50,
+      "counterexample": null
+    },
+    {
+      "id": "M03",
+      "module": "payroll_tax.c",
+      "category": "Boundary",
+      "description": "Flip slab boundary <= 500000.0 to < 500000.0",
+      "compile_only_caught": false,
+      "verimodern_killed": false,
+      "pass_count": 50,
+      "total_tests": 50,
+      "counterexample": null
+    },
+    {
+      "id": "M04",
+      "module": "payroll_tax.c",
+      "category": "Constant",
+      "description": "Wrong standard deduction (40000 instead of 50000)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 40,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 5,
+        "inputs": {
+          "gross_salary": 150005.0,
+          "regime_code": 0
+        },
+        "c_output": "2501.000000",
+        "python_output": "3501.0"
+      }
+    },
+    {
+      "id": "M05",
+      "module": "payroll_tax.c",
+      "category": "Rate",
+      "description": "Wrong top-bracket rate (0.25 instead of 0.20)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 34,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 9,
+        "inputs": {
+          "gross_salary": 600005.0,
+          "regime_code": 2
+        },
+        "c_output": "65626.000000",
+        "python_output": "70876.0"
+      }
+    },
+    {
+      "id": "M06",
+      "module": "payroll_tax.c",
+      "category": "Rate",
+      "description": "Wrong mid-bracket rate (0.12 instead of 0.10)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 38,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 6,
+        "inputs": {
+          "gross_salary": 500000.0,
+          "regime_code": 1
+        },
+        "c_output": "42500.000000",
+        "python_output": "50500.0"
+      }
+    },
+    {
+      "id": "M07",
+      "module": "payroll_tax.c",
+      "category": "Condition",
+      "description": "Drop surcharge check (regime_code == 2 -> >= 1)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 47,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 42,
+        "inputs": {
+          "gross_salary": 8664836.67,
+          "regime_code": 1
+        },
+        "c_output": "1675467.000000",
+        "python_output": "1759241.0"
+      }
+    },
+    {
+      "id": "M08",
+      "module": "payroll_tax.c",
+      "category": "Constant",
+      "description": "Drop surcharge completely (0.05 -> 0.0)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 41,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 8,
+        "inputs": {
+          "gross_salary": 500000.01,
+          "regime_code": 2
+        },
+        "c_output": "44625.000000",
+        "python_output": "42500.0"
+      }
+    },
+    {
+      "id": "M09",
+      "module": "payroll_tax.c",
+      "category": "Constant",
+      "description": "Wrong base slab offset (2500.0 -> 2000.0)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 33,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 2,
+        "inputs": {
+          "gross_salary": 100000.0,
+          "regime_code": 1
+        },
+        "c_output": "2500.000000",
+        "python_output": "2000.0"
+      }
+    },
+    {
+      "id": "M10",
+      "module": "payroll_tax.c",
+      "category": "Truncation",
+      "description": "Use floor(x) without +0.5",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 40,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 4,
+        "inputs": {
+          "gross_salary": 100005.0,
+          "regime_code": 1
+        },
+        "c_output": "2501.000000",
+        "python_output": "2500.0"
+      }
+    },
+    {
+      "id": "M11",
+      "module": "ledger_modulo.c",
+      "category": "Division",
+      "description": "Use Python floor division // instead of C truncating int(a / b)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 30,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-101"
+      }
+    },
+    {
+      "id": "M12",
+      "module": "ledger_modulo.c",
+      "category": "Modulo",
+      "description": "Use Python positive % instead of C signed math.fmod",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 30,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-67"
+      }
+    },
+    {
+      "id": "M13",
+      "module": "ledger_modulo.c",
+      "category": "Operator",
+      "description": "Flip checksum sign (+ remainder -> - remainder)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 17,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-68"
+      }
+    },
+    {
+      "id": "M14",
+      "module": "ledger_modulo.c",
+      "category": "Constant",
+      "description": "Wrong hash multiplier (31 -> 37)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 26,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-82"
+      }
+    },
+    {
+      "id": "M15",
+      "module": "ledger_modulo.c",
+      "category": "Constant",
+      "description": "Wrong negative penalty (-= 7 -> -= 5)",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 30,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-68"
+      }
+    },
+    {
+      "id": "M16",
+      "module": "ledger_modulo.c",
+      "category": "Condition",
+      "description": "Drop negative adjustment branch",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 30,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-63"
+      }
+    },
+    {
+      "id": "M17",
+      "module": "ledger_modulo.c",
+      "category": "Condition",
+      "description": "Flip remainder != 0 to remainder == 0",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 27,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-63"
+      }
+    },
+    {
+      "id": "M18",
+      "module": "ledger_modulo.c",
+      "category": "Division",
+      "description": "Swap quotient/remainder operands",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 12,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-40"
+      }
+    },
+    {
+      "id": "M19",
+      "module": "ledger_modulo.c",
+      "category": "Operator",
+      "description": "Negate final checksum return",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 11,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "70"
+      }
+    },
+    {
+      "id": "M20",
+      "module": "ledger_modulo.c",
+      "category": "Boundary",
+      "description": "Zero-bucket guard returns -1 instead of 0",
+      "compile_only_caught": false,
+      "verimodern_killed": true,
+      "pass_count": 44,
+      "total_tests": 50,
+      "counterexample": {
+        "test_index": 4,
+        "inputs": {
+          "delta_amount": 0,
+          "num_buckets": 0
+        },
+        "c_output": "0",
+        "python_output": "-1"
+      }
+    }
+  ]
+}

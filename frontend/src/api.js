@@ -1,0 +1,282 @@
+import mockData from '../../contracts/mock_api_response.json'
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+
+export const isLiveBackendConfigured = () => Boolean(API_BASE)
+
+export const SAMPLE_NAMES = Object.keys(mockData.modules)
+
+export async function analyzeModule({ moduleName, cCode = null, useFixture = !API_BASE }) {
+  if (!API_BASE) {
+    const mod = mockData.modules[moduleName]
+    if (!mod) throw new Error(`Unknown fixture module: ${moduleName}`)
+    return { source: 'regression_fixture', ...mod }
+  }
+
+  const res = await fetch(`${API_BASE}/api/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      module_name: moduleName,
+      c_code: cCode,
+      use_regression_fixture: useFixture,
+    }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    const msg =
+      typeof err.detail === 'string'
+        ? err.detail
+        : err.detail?.message || 'Analysis request failed'
+    throw new Error(msg)
+  }
+  return res.json()
+}
+
+export async function runCustomInput({ moduleName, functionName, cCode, pythonCode, inputs }) {
+  if (!API_BASE) {
+    throw new Error('Set VITE_API_BASE_URL in frontend/.env to run custom inputs live.')
+  }
+  const res = await fetch(`${API_BASE}/api/run-custom-input`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      module_name: moduleName,
+      function_name: functionName,
+      c_code: cCode,
+      python_code: pythonCode,
+      inputs,
+    }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(err.detail || 'Custom input execution failed')
+  }
+  return res.json()
+}
+
+export async function verifyManifest(manifest) {
+  if (!API_BASE) {
+    throw new Error('Set VITE_API_BASE_URL in frontend/.env to verify Ed25519 signatures live.')
+  }
+  const res = await fetch(`${API_BASE}/api/verify-proof`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ manifest }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(err.detail || 'Manifest verification failed')
+  }
+  return res.json()
+}
+
+function buildOfflineDemoRepo() {
+  const files = Object.values(mockData.modules).map((mod) => ({
+    path: mod.module,
+    module_name: mod.module,
+    status: mod.status === 'MANUAL_STUB_REQUIRED' ? 'MANUAL_STUB_REQUIRED' : 'READY',
+    includes: ['verimodern_common.h'],
+    c_code: mod.c_code,
+    scrubbed_c_code: mod.c_code,
+    scrubbed_secrets: mod.scrubbed_secrets || [],
+    functions: (mod.functions || []).map((f) => ({
+      name: f.name,
+      status: f.status,
+      gated: f.status === 'Manual Stub Required',
+      c_line_range: f.c_line_range,
+      parameters: f.parameters || [],
+      side_effects: f.side_effects || [],
+    })),
+  }))
+
+  const nodes = files.flatMap((file) =>
+    file.functions.map((fn) => ({
+      id: `${file.path}::${fn.name}`,
+      function_name: fn.name,
+      file: file.path,
+      module_name: file.module_name,
+      status: fn.gated ? 'Manual Stub Required' : 'Pending Verify',
+      gated: fn.gated,
+      side_effects: fn.side_effects,
+      c_line_range: fn.c_line_range,
+      dependencies: [],
+    }))
+  )
+
+  return {
+    repo_name: 'verimodern-demo-repo',
+    source_type: 'demo_offline',
+    headers: [{ path: 'include/verimodern_common.h', content: '/* shared header */' }],
+    files,
+    call_graph: {
+      nodes,
+      edges: [],
+      execution_order: nodes.map((n) => n.function_name),
+    },
+    summary: {
+      total_files: files.length + 1,
+      total_c_files: files.length,
+      total_headers: 1,
+      total_functions: nodes.length,
+      pure_functions: nodes.filter((n) => !n.gated).length,
+      gated_stubs: nodes.filter((n) => n.gated).length,
+      total_redactions: files.reduce((acc, f) => acc + f.scrubbed_secrets.length, 0),
+    },
+  }
+}
+
+export async function ingestRepo({ mode = 'demo', githubUrl = '', zipFile = null }) {
+  if (!API_BASE) {
+    if (mode === 'demo') return buildOfflineDemoRepo()
+    throw new Error('Set VITE_API_BASE_URL in frontend/.env to ingest GitHub URLs or .zip archives.')
+  }
+
+  let res
+  if (zipFile) {
+    const form = new FormData()
+    form.append('file', zipFile)
+    res = await fetch(`${API_BASE}/api/ingest-repo`, { method: 'POST', body: form })
+  } else {
+    res = await fetch(`${API_BASE}/api/ingest-repo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode, github_url: githubUrl }),
+    })
+  }
+
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(err.detail || 'Repository ingestion failed')
+  }
+  return res.json()
+}
+
+export async function fetchBaselineComparison(mode = 'fixture') {
+  if (!API_BASE) {
+    // Transparent offline fixture estimate
+    return {
+      mode: 'fixture_estimate',
+      is_estimate: true,
+      pricing_note:
+        'Offline estimate (~4 chars/token, Gemini 2.5 Flash rates: $0.30/1M in, $2.50/1M out). Connect VITE_API_BASE_URL for backend telemetry.',
+      summary: {
+        modules_evaluated: 3,
+        pure_modules_tested: 2,
+        quarantined_io_modules: 1,
+        naive_avg_pass_pct: 75.0,
+        verimodern_avg_pass_pct: 100.0,
+        total_naive_est_cost_usd: 0.00142,
+        total_verimodern_est_cost_usd: 0.00284,
+        manual_rewrite_tradeoff:
+          'Manual rewrite achieves high domain accuracy but takes hours per module. VeriModern automates translation + 50-case differential testing as a reviewable proposal.',
+      },
+      modules: [
+        {
+          module: 'payroll_tax.c',
+          status: 'VERIFIED_AFTER_REPAIR',
+          requires_manual_intervention: false,
+          naive_single_pass: {
+            pass_pct: 88.0,
+            latency_ms: 620,
+            prompt_tokens: 460,
+            completion_tokens: 280,
+            estimated_cost_usd: 0.000838,
+            retries: 0,
+            failure_reason: "Used Python round() banker's rounding (2500.0) instead of C floor(x + 0.5) (2501.0).",
+          },
+          verimodern: {
+            pass_at_1_rate: 0.88,
+            post_repair_pass_pct: 100.0,
+            gcov_pct: 94.7,
+            latency_ms: 1420,
+            prompt_tokens: 1060,
+            completion_tokens: 620,
+            estimated_cost_usd: 0.001868,
+            retries: 1,
+            manual_fixes_required: 'Confirm slab boundaries 99999.99 / 100000.0 and rounding policy.',
+            known_limitations: 'Finite 50-case tests do not prove equivalence for NaN/Inf.',
+          },
+        },
+        {
+          module: 'ledger_modulo.c',
+          status: 'VERIFIED_AFTER_REPAIR',
+          requires_manual_intervention: false,
+          naive_single_pass: {
+            pass_pct: 62.0,
+            latency_ms: 620,
+            prompt_tokens: 340,
+            completion_tokens: 210,
+            estimated_cost_usd: 0.000627,
+            retries: 0,
+            failure_reason: 'Used Python // and % instead of C truncating / and signed remainder % on negative inputs (-7, 3).',
+          },
+          verimodern: {
+            pass_at_1_rate: 0.62,
+            post_repair_pass_pct: 100.0,
+            gcov_pct: 100.0,
+            latency_ms: 1185,
+            prompt_tokens: 820,
+            completion_tokens: 480,
+            estimated_cost_usd: 0.001446,
+            retries: 1,
+            manual_fixes_required: 'Review 32-bit signed overflow near INT_MIN/INT_MAX.',
+            known_limitations: 'Python ints are arbitrary-precision and do not wrap on 32-bit overflow.',
+          },
+        },
+        {
+          module: 'legacy_io_audit.c',
+          status: 'MANUAL_STUB_REQUIRED',
+          requires_manual_intervention: true,
+          naive_single_pass: {
+            pass_pct: 0.0,
+            latency_ms: 540,
+            prompt_tokens: 350,
+            completion_tokens: 180,
+            estimated_cost_usd: 0.000555,
+            retries: 0,
+            failure_reason: 'Naive LLM emits unsafe file I/O or socket stubs with no isolation.',
+          },
+          verimodern: {
+            pass_at_1_rate: 0.0,
+            post_repair_pass_pct: 0.0,
+            gcov_pct: 0.0,
+            latency_ms: 48,
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            estimated_cost_usd: 0.0,
+            retries: 0,
+            manual_fixes_required: 'MANUAL STUB REQUIRED: replace fopen/fclose/socket with managed adapters.',
+            known_limitations: 'Quarantined upfront — zero LLM calls or sandbox execution.',
+          },
+        },
+      ],
+    }
+  }
+  const res = await fetch(`${API_BASE}/api/baseline-comparison?mode=${encodeURIComponent(mode)}`)
+  if (!res.ok) {
+    throw new Error('Failed to load baseline comparison metrics.')
+  }
+  return res.json()
+}
+
+export async function submitReviewDecision(payload) {
+  if (!API_BASE) {
+    return {
+      module_name: payload.module_name,
+      function_name: payload.function_name,
+      review_state: payload.decision,
+      offline: true,
+    }
+  }
+  const res = await fetch(`${API_BASE}/api/review-decision`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(typeof err.detail === 'string' ? err.detail : err.detail?.message || 'Review save failed')
+  }
+  return res.json()
+}

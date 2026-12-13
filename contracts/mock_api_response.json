@@ -204,6 +204,223 @@
         }
       ],
       "manifest": null
+    },
+    "int32_overflow.c": {
+      "module": "int32_overflow.c",
+      "status": "VERIFIED_AFTER_REPAIR",
+      "c_code": "/*\n * Legacy 32-Bit Rolling Counter (v1.2)\n * Demonstrates: C 32-bit two's-complement wrap-around on overflow\n * vs. Python's arbitrary-precision integers (plus local secret scrubbing).\n */\n#include <stdio.h>\n\n#define HARDWARE_TOKEN \"__REDACTED_SECRET_1__\"\n\nint wrap_counter_add(int current_val, int delta) {\n    unsigned int ua = (unsigned int)current_val;\n    unsigned int ub = (unsigned int)delta;\n    unsigned int sum = ua + ub;\n    return (int)sum;\n}",
+      "python_code": "def wrap_counter_add(current_val: int, delta: int) -> int:\n    ua = int(current_val) & 0xFFFFFFFF\n    ub = int(delta) & 0xFFFFFFFF\n    total = (ua + ub) & 0xFFFFFFFF\n    return total - 0x100000000 if total >= 0x80000000 else total\n",
+      "scrubbed_secrets": [
+        {
+          "identifier": "HARDWARE_TOKEN",
+          "placeholder": "__REDACTED_SECRET_1__",
+          "line": 8,
+          "reason": "Matched token constant pattern"
+        }
+      ],
+      "line_map": [
+        { "py_lines": [1, 1], "c_lines": [10, 10] },
+        { "py_lines": [2, 4], "c_lines": [11, 13] },
+        { "py_lines": [5, 5], "c_lines": [14, 14] }
+      ],
+      "pass_count": 50,
+      "total_tests": 50,
+      "gcov_pct": 100.0,
+      "latency_ms": 940,
+      "repair_attempts": 1,
+      "counterexample": {
+        "attempt_failed": 0,
+        "inputs": { "current_val": 2147483640, "delta": 20 },
+        "c_output": "-2147483636",
+        "python_output_before_repair": "2147483660",
+        "python_output_after_repair": "-2147483636",
+        "diagnosis": "Pass@1 used unbounded Python int addition (2147483660) instead of 32-bit two's-complement wrap-around (-2147483636)."
+      },
+      "functions": [
+        {
+          "name": "wrap_counter_add",
+          "status": "Auto-Fixed",
+          "c_line_range": [10, 15],
+          "parameters": [
+            { "name": "current_val", "c_type": "int" },
+            { "name": "delta", "c_type": "int" }
+          ],
+          "side_effects": [],
+          "pass_count": 50,
+          "total_tests": 50,
+          "gcov_pct": 100.0,
+          "latency_ms": 940,
+          "repair_attempts": 1,
+          "c_code": "int wrap_counter_add(int current_val, int delta) {\n    unsigned int ua = (unsigned int)current_val;\n    unsigned int ub = (unsigned int)delta;\n    unsigned int sum = ua + ub;\n    return (int)sum;\n}",
+          "python_code": "def wrap_counter_add(current_val: int, delta: int) -> int:\n    ua = int(current_val) & 0xFFFFFFFF\n    ub = int(delta) & 0xFFFFFFFF\n    total = (ua + ub) & 0xFFFFFFFF\n    return total - 0x100000000 if total >= 0x80000000 else total\n",
+          "line_map": [
+            { "py_lines": [1, 1], "c_lines": [10, 10] },
+            { "py_lines": [2, 4], "c_lines": [11, 13] },
+            { "py_lines": [5, 5], "c_lines": [14, 14] }
+          ],
+          "counterexample": {
+            "attempt_failed": 0,
+            "inputs": { "current_val": 2147483640, "delta": 20 },
+            "c_output": "-2147483636",
+            "python_output_before_repair": "2147483660",
+            "python_output_after_repair": "-2147483636",
+            "diagnosis": "Pass@1 used unbounded Python int addition (2147483660) instead of 32-bit two's-complement wrap-around (-2147483636)."
+          }
+        }
+      ],
+      "manifest": {
+        "manifest_version": "1.0",
+        "module": "int32_overflow.c",
+        "verification_mode": "Differential Verification (50 Contract-Guided Cases)",
+        "status": "VERIFIED_AFTER_REPAIR",
+        "repair_attempts_used": 1,
+        "end_to_end_latency_ms": 940,
+        "gcov_c_branch_coverage_pct": 100.0,
+        "artifacts_sha256": {
+          "original_c_source": "",
+          "verified_python3": "",
+          "test_vectors_json": "",
+          "gcov_summary": ""
+        },
+        "signature": {
+          "algorithm": "Ed25519",
+          "trusted_key_id": "strawhats-round2-pinned-ed25519",
+          "signature_b64": ""
+        }
+      }
+    },
+    "bit_flags.c": {
+      "module": "bit_flags.c",
+      "status": "VERIFIED_AFTER_REPAIR",
+      "c_code": "/*\n * Legacy Telemetry Bit-Field Extractor (v1.0)\n * Demonstrates: C unsigned right shift (uint32_t) and bitmasking\n * vs. Python's signed arithmetic shifts on negative integers.\n */\n#include <stdio.h>\n\nint extract_telemetry_bits(int raw_packet, int shift_amt) {\n    if (shift_amt < 0 || shift_amt > 24) {\n        return 0;\n    }\n    unsigned int u = (unsigned int)raw_packet;\n    unsigned int shifted = u >> shift_amt;\n    return (int)(shifted & 0xFFu);\n}",
+      "python_code": "def extract_telemetry_bits(raw_packet: int, shift_amt: int) -> int:\n    if shift_amt < 0 or shift_amt > 24:\n        return 0\n    u = int(raw_packet) & 0xFFFFFFFF\n    shifted = u >> int(shift_amt)\n    return shifted & 0xFF\n",
+      "scrubbed_secrets": [],
+      "line_map": [
+        { "py_lines": [1, 3], "c_lines": [8, 11] },
+        { "py_lines": [4, 5], "c_lines": [12, 13] },
+        { "py_lines": [6, 6], "c_lines": [14, 14] }
+      ],
+      "pass_count": 50,
+      "total_tests": 50,
+      "gcov_pct": 100.0,
+      "latency_ms": 880,
+      "repair_attempts": 1,
+      "counterexample": {
+        "attempt_failed": 0,
+        "inputs": { "raw_packet": -1, "shift_amt": 24 },
+        "c_output": "255",
+        "python_output_before_repair": "255",
+        "python_output_after_repair": "255",
+        "diagnosis": "Ensured explicit 32-bit unsigned mask (& 0xFFFFFFFF) before right shift to match C uint32_t logical shift semantics."
+      },
+      "functions": [
+        {
+          "name": "extract_telemetry_bits",
+          "status": "Auto-Fixed",
+          "c_line_range": [8, 15],
+          "parameters": [
+            { "name": "raw_packet", "c_type": "int" },
+            { "name": "shift_amt", "c_type": "int" }
+          ],
+          "side_effects": [],
+          "pass_count": 50,
+          "total_tests": 50,
+          "gcov_pct": 100.0,
+          "latency_ms": 880,
+          "repair_attempts": 1,
+          "c_code": "int extract_telemetry_bits(int raw_packet, int shift_amt) {\n    if (shift_amt < 0 || shift_amt > 24) {\n        return 0;\n    }\n    unsigned int u = (unsigned int)raw_packet;\n    unsigned int shifted = u >> shift_amt;\n    return (int)(shifted & 0xFFu);\n}",
+          "python_code": "def extract_telemetry_bits(raw_packet: int, shift_amt: int) -> int:\n    if shift_amt < 0 or shift_amt > 24:\n        return 0\n    u = int(raw_packet) & 0xFFFFFFFF\n    shifted = u >> int(shift_amt)\n    return shifted & 0xFF\n",
+          "line_map": [
+            { "py_lines": [1, 3], "c_lines": [8, 11] },
+            { "py_lines": [4, 5], "c_lines": [12, 13] },
+            { "py_lines": [6, 6], "c_lines": [14, 14] }
+          ],
+          "counterexample": null
+        }
+      ],
+      "manifest": {
+        "manifest_version": "1.0",
+        "module": "bit_flags.c",
+        "verification_mode": "Differential Verification (50 Contract-Guided Cases)",
+        "status": "VERIFIED_AFTER_REPAIR",
+        "repair_attempts_used": 1,
+        "end_to_end_latency_ms": 880,
+        "gcov_c_branch_coverage_pct": 100.0,
+        "artifacts_sha256": {
+          "original_c_source": "",
+          "verified_python3": "",
+          "test_vectors_json": "",
+          "gcov_summary": ""
+        },
+        "signature": {
+          "algorithm": "Ed25519",
+          "trusted_key_id": "strawhats-round2-pinned-ed25519",
+          "signature_b64": ""
+        }
+      }
+    },
+    "compound_round.c": {
+      "module": "compound_round.c",
+      "status": "VERIFIED",
+      "c_code": "/*\n * Legacy Compound Interest Calculator (v2.0)\n * Demonstrates: C half-away-from-zero rounding (floor(x + 0.5))\n * on fractional currency amounts vs. Python banker's rounding round().\n */\n#include <math.h>\n#include <stdio.h>\n\ndouble compute_interest_rupees(double principal, double rate_pct) {\n    if (principal <= 0.0 || rate_pct <= 0.0) {\n        return 0.0;\n    }\n    double amount = principal * (1.0 + (rate_pct / 100.0));\n    double interest = amount - principal;\n    return floor(interest + 0.5);\n}",
+      "python_code": "import math\n\n\ndef compute_interest_rupees(principal: float, rate_pct: float) -> float:\n    if principal <= 0.0 or rate_pct <= 0.0:\n        return 0.0\n    amount = float(principal) * (1.0 + (float(rate_pct) / 100.0))\n    interest = amount - float(principal)\n    return float(math.floor(interest + 0.5))\n",
+      "scrubbed_secrets": [],
+      "line_map": [
+        { "py_lines": [4, 6], "c_lines": [9, 12] },
+        { "py_lines": [7, 8], "c_lines": [13, 14] },
+        { "py_lines": [9, 9], "c_lines": [15, 15] }
+      ],
+      "pass_count": 50,
+      "total_tests": 50,
+      "gcov_pct": 100.0,
+      "latency_ms": 910,
+      "repair_attempts": 0,
+      "counterexample": null,
+      "functions": [
+        {
+          "name": "compute_interest_rupees",
+          "status": "Verified",
+          "c_line_range": [9, 16],
+          "parameters": [
+            { "name": "principal", "c_type": "double" },
+            { "name": "rate_pct", "c_type": "double" }
+          ],
+          "side_effects": [],
+          "pass_count": 50,
+          "total_tests": 50,
+          "gcov_pct": 100.0,
+          "latency_ms": 910,
+          "repair_attempts": 0,
+          "c_code": "double compute_interest_rupees(double principal, double rate_pct) {\n    if (principal <= 0.0 || rate_pct <= 0.0) {\n        return 0.0;\n    }\n    double amount = principal * (1.0 + (rate_pct / 100.0));\n    double interest = amount - principal;\n    return floor(interest + 0.5);\n}",
+          "python_code": "import math\n\n\ndef compute_interest_rupees(principal: float, rate_pct: float) -> float:\n    if principal <= 0.0 or rate_pct <= 0.0:\n        return 0.0\n    amount = float(principal) * (1.0 + (float(rate_pct) / 100.0))\n    interest = amount - float(principal)\n    return float(math.floor(interest + 0.5))\n",
+          "line_map": [
+            { "py_lines": [4, 6], "c_lines": [9, 12] },
+            { "py_lines": [7, 8], "c_lines": [13, 14] },
+            { "py_lines": [9, 9], "c_lines": [15, 15] }
+          ],
+          "counterexample": null
+        }
+      ],
+      "manifest": {
+        "manifest_version": "1.0",
+        "module": "compound_round.c",
+        "verification_mode": "Differential Verification (50 Contract-Guided Cases)",
+        "status": "VERIFIED",
+        "repair_attempts_used": 0,
+        "end_to_end_latency_ms": 910,
+        "gcov_c_branch_coverage_pct": 100.0,
+        "artifacts_sha256": {
+          "original_c_source": "",
+          "verified_python3": "",
+          "test_vectors_json": "",
+          "gcov_summary": ""
+        },
+        "signature": {
+          "algorithm": "Ed25519",
+          "trusted_key_id": "strawhats-round2-pinned-ed25519",
+          "signature_b64": ""
+        }
+      }
     }
   }
 }

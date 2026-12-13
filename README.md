@@ -87,3 +87,41 @@ npm run dev
 ```
 
 Open `http://localhost:5173` in your browser.
+
+---
+
+## Baseline Comparison & Evaluation
+
+Run the reproducible baseline comparison (Naive Single-Pass Translation vs. VeriModern Pipeline vs. Manual Rewrite trade-offs):
+
+```bash
+# Offline / estimated telemetry report
+python backend/eval_runner.py --mode fixture --out eval_report.json --md eval_report.md
+
+# Or query live via API
+curl http://localhost:8000/api/baseline-comparison?mode=fixture
+```
+
+In the Studio, click **Baseline** in the header to inspect Pass@1 vs. post-repair parity, latency, estimated tokens/cost, retries, failure reasons, and known limitations.
+
+---
+
+## What This Proves & Where Uncertainty Remains
+
+> [!IMPORTANT]
+> Compilation and passing finite differential test inputs (50+) do **NOT** prove universal mathematical equivalence across all possible inputs. Treat translated Python 3 code as a **human-reviewable proposal** (`Accept / Edit / Reject` in the Studio), not a certified drop-in replacement.
+
+- **Verified scope**: Pure scalar C functions (`int`, `long`, `double`, `float`) tested against a compiled `gcc -O0 --coverage` oracle with contract-guided boundary and randomized inputs, plus Ed25519 signature integrity against `keys/ed25519_pub.pem`.
+- **Known limitations**:
+  - Finite fuzzing cannot exhaustively cover `NaN`, `Inf`, or 32-bit signed integer wraparound (Python ints are arbitrary-precision).
+  - Simplified scalar `stdin`/`stdout` harness differs from full production legacy runtime environments.
+  - Functions containing file I/O, network, OS exec, or DB calls are quarantined upfront as `MANUAL_STUB_REQUIRED` and are **not** executed or translated.
+- **Demo honesty**: Offline/fixture responses are explicitly tagged `is_demo_fixture: true` (`MOCK FIXTURE` badge in the Studio), and fixture token/cost figures are clearly labeled as estimates.
+
+---
+
+## Sample Sources, Licenses & Privacy Guidance
+
+- **Sample modules (`samples/`)**: Authored originally for CODE RED '26 by Team StrawHats (`payroll_tax.c`, `ledger_modulo.c`, `legacy_io_audit.c`) containing synthetic logic and dummy placeholder credentials (`DUMMY_API_KEY` is intentionally fake).
+- **Gemini model usage**: Uses `gemini-2.5-flash` (configurable via `GEMINI_MODEL` in `.env`) with bounded exponential backoff on HTTP `429` and transient failures.
+- **Privacy warning**: Local secret scrubbing (`parser/`) redacts common credential patterns before calling Gemini, but **do not submit confidential, regulated, or proprietary production source code to free-tier external LLM APIs**. Use an air-gapped / enterprise VPC runner for sensitive codebases.

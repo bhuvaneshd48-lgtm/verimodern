@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #F3EFE6;
+  color: #1C1917;
+  font-family: "Plus Jakarta Sans", Inter, system-ui, -apple-system, sans-serif;
+  background-image: radial-gradient(rgba(28, 25, 23, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.monaco-line-highlight {
+  background: rgba(29, 78, 216, 0.14) !important;
+  border-left: 3px solid #1D4ED8;
+}
+
+.monaco-line-highlight-amber {
+  background: rgba(217, 119, 6, 0.16) !important;
+  border-left: 3px solid #D97706;
+}
+
+.stamp {
+  font-family: "JetBrains Mono", monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-width: 1.5px;
+  border-style: solid;
+}
+
+.lab-bezel {
+  background-color: #141413;
+  border: 2px solid #1C1917;
+  box-shadow: 3px 3px 0px #1C1917;
+}
+
+@keyframes subtlePulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.animate-subtle-pulse {
+  animation: subtlePulse 2.4s ease-in-out infinite;
+}
