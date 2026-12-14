@@ -1,13 +1,18 @@
 import mockData from '../../contracts/mock_api_response.json'
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const IS_LOCALHOST =
+  typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname)
 
-export const isLiveBackendConfigured = () => Boolean(API_BASE)
+// On Vercel (non-localhost), use same-origin relative /api/* rewrites when VITE_API_BASE_URL is unset.
+export const API_BASE = RAW_API_BASE || (IS_LOCALHOST ? '' : '')
+
+export const isLiveBackendConfigured = () => Boolean(RAW_API_BASE) || !IS_LOCALHOST
 
 export const SAMPLE_NAMES = Object.keys(mockData.modules)
 
-export async function analyzeModule({ moduleName, cCode = null, useFixture = !API_BASE }) {
-  if (!API_BASE) {
+export async function analyzeModule({ moduleName, cCode = null, useFixture = !isLiveBackendConfigured() }) {
+  if (!isLiveBackendConfigured()) {
     const mod = mockData.modules[moduleName]
     if (!mod) throw new Error(`Unknown fixture module: ${moduleName}`)
     return { source: 'regression_fixture', ...mod }
@@ -34,7 +39,7 @@ export async function analyzeModule({ moduleName, cCode = null, useFixture = !AP
 }
 
 export async function runCustomInput({ moduleName, functionName, cCode, pythonCode, inputs }) {
-  if (!API_BASE) {
+  if (!isLiveBackendConfigured()) {
     throw new Error('Set VITE_API_BASE_URL in frontend/.env to run custom inputs live.')
   }
   const res = await fetch(`${API_BASE}/api/run-custom-input`, {
@@ -56,7 +61,7 @@ export async function runCustomInput({ moduleName, functionName, cCode, pythonCo
 }
 
 export async function verifyManifest(manifest) {
-  if (!API_BASE) {
+  if (!isLiveBackendConfigured()) {
     throw new Error('Set VITE_API_BASE_URL in frontend/.env to verify Ed25519 signatures live.')
   }
   const res = await fetch(`${API_BASE}/api/verify-proof`, {
@@ -127,7 +132,7 @@ function buildOfflineDemoRepo() {
 }
 
 export async function ingestRepo({ mode = 'demo', githubUrl = '', zipFile = null }) {
-  if (!API_BASE) {
+  if (!isLiveBackendConfigured()) {
     if (mode === 'demo') return buildOfflineDemoRepo()
     throw new Error('Set VITE_API_BASE_URL in frontend/.env to ingest GitHub URLs or .zip archives.')
   }
@@ -153,7 +158,7 @@ export async function ingestRepo({ mode = 'demo', githubUrl = '', zipFile = null
 }
 
 export async function fetchBaselineComparison(mode = 'fixture') {
-  if (!API_BASE) {
+  if (!isLiveBackendConfigured()) {
     // Transparent offline fixture estimate
     return {
       mode: 'fixture_estimate',
@@ -261,7 +266,7 @@ export async function fetchBaselineComparison(mode = 'fixture') {
 }
 
 export async function submitReviewDecision(payload) {
-  if (!API_BASE) {
+  if (!isLiveBackendConfigured()) {
     return {
       module_name: payload.module_name,
       function_name: payload.function_name,

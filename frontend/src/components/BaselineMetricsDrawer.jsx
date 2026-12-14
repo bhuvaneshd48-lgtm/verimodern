@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { X, BarChart3, ShieldAlert, CheckCircle2, Info } from 'lucide-react'
-import { fetchBaselineComparison } from '../api.js'
-
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+import { API_BASE, fetchBaselineComparison, isLiveBackendConfigured } from '../api.js'
 
 export default function BaselineMetricsDrawer({ open, onClose }) {
   const [report, setReport] = useState(null)
@@ -15,7 +13,7 @@ export default function BaselineMetricsDrawer({ open, onClose }) {
     if (!open) return
     setLoading(true)
     const tasks = [fetchBaselineComparison('fixture').then(setReport).catch(() => {})]
-    if (API_BASE) {
+    if (isLiveBackendConfigured()) {
       tasks.push(
         fetch(`${API_BASE}/api/mutation-benchmark`)
           .then((r) => (r.ok ? r.json() : null))
