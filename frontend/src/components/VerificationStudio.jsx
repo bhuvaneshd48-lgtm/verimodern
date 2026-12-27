@@ -1,57 +1,59 @@
 import React, { useEffect, useRef, useState } from 'react'
 import Editor from '@monaco-editor/react'
-import anime from 'animejs'
 import {
   ArrowLeft,
-  ShieldAlert,
   ShieldCheck,
-  FileCode2,
-  Play,
-  Download,
-  Upload,
+  ShieldAlert,
   Lock,
-  AlertTriangle,
-  RefreshCw,
-  FolderGit2,
-  GitBranch,
-  Terminal,
-  CreditCard,
-  BarChart3,
+  Upload,
+  Play,
+  FileDown,
+  Archive,
   CheckCircle2,
   XCircle,
   Pencil,
-  Info,
-  FileDown,
-  ListChecks,
-  Sparkles,
-  ChevronRight,
-  ChevronLeft,
+  RefreshCw,
+  IndianRupee,
+  Printer,
   X,
-  Activity,
+  AlertTriangle,
+  Ban,
+  User,
+  Wrench,
+  Minus,
+  Plus,
+  FolderGit2,
 } from 'lucide-react'
 import {
   SAMPLE_NAMES,
   analyzeModule,
-  ingestRepo,
-  isLiveBackendConfigured,
+  computeMoneyImpact,
+  downloadAuditBundle,
+  fetchChangeReport,
+  rerunAndReseal,
   runCustomInput,
   submitReviewDecision,
   verifyManifest,
 } from '../api.js'
 import MochiCompanion from './MochiCompanion.jsx'
-import DevWorkflowDrawer from './DevWorkflowDrawer.jsx'
-import BaselineMetricsDrawer from './BaselineMetricsDrawer.jsx'
-import { PricingModal } from './PricingPlans.jsx'
+import DevInspectorPanel from './DevInspectorPanel.jsx'
+import GitHubRepoModal from './GitHubRepoModal.jsx'
+import InfoTip from './InfoTip.jsx'
 
-const STATUS_STAMP = {
-  Verified: 'bg-[#D1FAE5] text-[#065F46] border-[#065F46]',
-  'Auto-Fixed': 'bg-[#FEF3C7] text-[#92400E] border-[#92400E]',
-  'Manual Stub Required': 'bg-[#EDE9FE] text-[#5B21B6] border-[#5B21B6]',
-  'Needs Review': 'bg-[#FEE2E2] text-[#991B1B] border-[#991B1B]',
+function getInitialMode() {
+  if (typeof window === 'undefined') return 'user'
+  const param = new URLSearchParams(window.location.search).get('mode')
+  return param === 'dev' ? 'dev' : 'user'
 }
 
 function getDefaultParams(moduleData, activeFn) {
   if (activeFn?.parameters?.length) return activeFn.parameters
+  if (moduleData?.module === 'tax_payroll.c') {
+    return [
+      { name: 'monthly', c_type: 'int' },
+      { name: 'adj', c_type: 'int' },
+    ]
+  }
   if (moduleData?.module === 'payroll_tax.c') {
     return [
       { name: 'gross_salary', c_type: 'double' },
@@ -67,144 +69,47 @@ function getDefaultParams(moduleData, activeFn) {
   return []
 }
 
-function buildPreventionSummary(moduleData) {
-  if (!moduleData) return null
-  const mod = moduleData.module
-  if (mod === 'payroll_tax.c') {
-    return {
-      normal: "Naive AI writes round(raw_tax + surcharge) and sends DUMMY_API_KEY straight to the external LLM. Python syntax looks fine and ships silently.",
-      prevented: "Blocked DUMMY_API_KEY leak locally AND caught silent off-by-one rupee drift on gross_salary=100005.0, regime_code=1 (Py 2500.0 vs C 2501.0).",
-      correction: "Scrubbed secret to __REDACTED_SECRET_1__ before Gemini. Auto-repaired round() → math.floor((raw_tax + surcharge) + 0.5). Result: 50/50 MATCH.",
-      beforeCode: "return float(round(raw_tax + surcharge))",
-      afterCode: "return float(math.floor((raw_tax + surcharge) + 0.5))",
-    }
-  }
-  if (mod === 'ledger_modulo.c') {
-    return {
-      normal: "Naive AI translates C / and % directly to Python // and %. On positive numbers it looks right, so basic manual checks miss the bug.",
-      prevented: "Caught negative-input ledger drift on delta_amount=-7, num_buckets=3 (Python produced -98 instead of C's -70).",
-      correction: "Surgical repair swapped floor division & positive modulo for C truncating int(a / b) and signed int(math.fmod(a, b)). Result: 50/50 MATCH.",
-      beforeCode: "q = delta_amount // num_buckets; r = delta_amount % num_buckets",
-      afterCode: "q = int(delta_amount / num_buckets); r = int(math.fmod(delta_amount, num_buckets))",
-    }
-  }
-  if (mod === 'legacy_io_audit.c') {
-    return {
-      normal: "Naive AI hallucinates fake file/socket wrappers (open('audit.log'), socket.socket()) that silently corrupt logs or open network handles.",
-      prevented: "Stopped execution BEFORE calling Gemini or compiling. Flagged fopen, fclose, and socket at the AST gate.",
-      correction: "Quarantined as MANUAL STUB REQUIRED with explicit NotImplementedError placeholder for safe human-written adapters. Zero fake pass claims.",
-      beforeCode: "fp = open('audit.log', 'a') # hallucinated unsafe I/O",
-      afterCode: "raise NotImplementedError('MANUAL STUB REQUIRED')",
-    }
-  }
-  if (mod === 'int32_overflow.c') {
-    return {
-      normal: "Naive AI translates C unsigned int sum directly to Python int addition (unbounded) and leaks HARDWARE_TOKEN to the LLM.",
-      prevented: "Scrubbed HARDWARE_TOKEN locally AND caught overflow mismatch on (2147483640, 20): Python gave 2147483660 vs C's -2147483636.",
-      correction: "Applied explicit 32-bit two's-complement wrap-around (& 0xFFFFFFFF + signed sign-extension). Result: 50/50 MATCH.",
-      beforeCode: "return current_val + delta",
-      afterCode: "total = ((ua + ub) & 0xFFFFFFFF); return total - 0x100000000 if total >= 0x80000000 else total",
-    }
-  }
-  if (mod === 'bit_flags.c') {
-    return {
-      normal: "Naive AI writes raw_packet >> shift_amt, which performs signed arithmetic shift on negative packets instead of C uint32_t logical shift.",
-      prevented: "Enforced unsigned 32-bit boundary checks on negative telemetry packets (e.g., raw_packet=-1, shift_amt=24 → 255).",
-      correction: "Wrapped input with (& 0xFFFFFFFF) before right-shifting and masked output with (& 0xFF). Result: 50/50 MATCH.",
-      beforeCode: "return (raw_packet >> shift_amt) & 0xFF",
-      afterCode: "u = int(raw_packet) & 0xFFFFFFFF; return (u >> int(shift_amt)) & 0xFF",
-    }
-  }
-  if (mod === 'compound_round.c') {
-    return {
-      normal: "Naive AI often substitutes round(interest), which silently diverges on exact .5 rupee boundaries due to banker's rounding.",
-      prevented: "Verified 50/50 boundary inputs including fractional .5 interest amounts directly against compiled gcc.",
-      correction: "Preserved C half-away-from-zero semantics with math.floor(interest + 0.5) on Pass@1. Result: VERIFIED 50/50.",
-      beforeCode: "return float(round(interest))",
-      afterCode: "return float(math.floor(interest + 0.5))",
-    }
-  }
-  if (moduleData.counterexample) {
-    return {
-      normal: "Naive single-pass AI ships plausible-looking Python without executing the compiled C binary.",
-      prevented: `Caught divergence on ${JSON.stringify(moduleData.counterexample.inputs)}: Py(P1)=${moduleData.counterexample.python_output_before_repair} vs C=${moduleData.counterexample.c_output}.`,
-      correction: moduleData.counterexample.diagnosis || "Bounded repair loop updated Python translation to match C oracle.",
-      beforeCode: String(moduleData.counterexample.python_output_before_repair || ''),
-      afterCode: String(moduleData.counterexample.python_output_after_repair || ''),
-    }
-  }
-  return null
+function getDefaultCustomInputs(params) {
+  const defaults = {}
+  params.forEach((p) => {
+    if (p.name === 'monthly') defaults[p.name] = 35000
+    else if (p.name === 'adj') defaults[p.name] = -7
+    else if (p.name === 'gross_salary') defaults[p.name] = 100005.0
+    else if (p.name === 'regime_code') defaults[p.name] = 1
+    else if (p.name === 'delta_amount') defaults[p.name] = -7
+    else if (p.name === 'num_buckets') defaults[p.name] = 3
+    else defaults[p.name] = 0
+  })
+  return defaults
 }
 
-function buildSampleCases(moduleData) {
-  if (!moduleData) return []
-  if (moduleData.module === 'payroll_tax.c') {
-    return [
-      { id: 1, tag: 'boundary', inputs: { gross_salary: 0.0, regime_code: 0 }, c_out: '0.000000', py_out: '0.0', repaired: false },
-      { id: 2, tag: 'boundary', inputs: { gross_salary: 99999.99, regime_code: 1 }, c_out: '0.000000', py_out: '0.0', repaired: false },
-      { id: 3, tag: 'boundary', inputs: { gross_salary: 100000.0, regime_code: 1 }, c_out: '2500.000000', py_out: '2500.0', repaired: false },
-      { id: 4, tag: 'repaired', inputs: { gross_salary: 100005.0, regime_code: 1 }, c_out: '2501.000000', py_out: '2501.0', repaired: true },
-      { id: 5, tag: 'boundary', inputs: { gross_salary: 500000.01, regime_code: 2 }, c_out: '44625.000000', py_out: '44625.0', repaired: false },
-    ]
-  }
-  if (moduleData.module === 'ledger_modulo.c') {
-    return [
-      { id: 1, tag: 'repaired', inputs: { delta_amount: -7, num_buckets: 3 }, c_out: '-70', py_out: '-70', repaired: true },
-      { id: 2, tag: 'repaired', inputs: { delta_amount: -10, num_buckets: 3 }, c_out: '-101', py_out: '-101', repaired: true },
-      { id: 3, tag: 'boundary', inputs: { delta_amount: 0, num_buckets: 0 }, c_out: '0', py_out: '0', repaired: false },
-      { id: 4, tag: 'boundary', inputs: { delta_amount: 7, num_buckets: 3 }, c_out: '63', py_out: '63', repaired: false },
-    ]
-  }
-  return []
-}
-
-function computeMochiState({ loading, customLoading, moduleData, activeFn, proofResult, customResult }) {
-  if (proofResult && !proofResult.valid) {
+function computeMochiState({ loading, sealBroken, moduleData, proofResult, customResult }) {
+  if (sealBroken || (proofResult && !proofResult.valid)) {
     return {
       state: 'MISMATCH',
-      caption: proofResult.tamperedAttempt
-        ? '1-byte tamper detected! Pinned Ed25519 key rejected the altered manifest.'
+      caption: sealBroken
+        ? 'Code edited! Ed25519 seal is broken — click Rerun & Re-Seal to re-verify.'
         : proofResult.reason,
     }
   }
   if (customResult && customResult.status === 'SANDBOX_ERROR') {
-    return {
-      state: 'MISMATCH',
-      caption: `Sandbox error: ${customResult.error || 'Could not compile C binary.'}`,
-    }
+    return { state: 'MISMATCH', caption: `Sandbox error: ${customResult.error || 'Could not compile C.'}` }
   }
   if (customResult && !customResult.matched) {
     return {
       state: 'MISMATCH',
-      caption: `Custom input divergence caught: C=${customResult.c_output} vs Python=${customResult.python_output}.`,
+      caption: `Divergence caught: C=${customResult.c_output} vs Python=${customResult.python_output}.`,
     }
   }
-  if (loading) {
-    return { state: 'TESTING', caption: 'Running AST gate, differential oracle, and gcov analysis...' }
-  }
-  if (customLoading) {
-    return { state: 'TESTING', caption: 'Executing your custom input side-by-side in C & Python 3...' }
-  }
+  if (loading) return { state: 'TESTING', caption: 'Parsing C, scrubbing secrets, and running oracle checks...' }
   if (!moduleData) return { state: 'IDLE', caption: null }
-  if (moduleData.status === 'MANUAL_STUB_REQUIRED' || activeFn?.status === 'Manual Stub Required') {
-    return { state: 'MANUAL_STUB', caption: null }
+  if (moduleData.status === 'MANUAL_STUB_REQUIRED') {
+    return { state: 'MANUAL_STUB', caption: 'Side-effecting I/O quarantined upfront — human adapter required.' }
   }
-  if (moduleData.status === 'NEEDS_REVIEW' || activeFn?.status === 'Needs Review') {
-    return {
-      state: 'MISMATCH',
-      caption: 'Bounded 3-retry loop exhausted. Diagnostic Escalation Packet emitted for human review.',
-    }
-  }
-  if (moduleData.status === 'VERIFIED_AFTER_REPAIR') {
+  if (moduleData.status === 'VERIFIED_AFTER_REPAIR' || moduleData.status === 'VERIFIED' || moduleData.status === 'HUMAN_APPROVED_DELTA') {
     return {
       state: 'VERIFIED',
-      caption: `Catch & repair complete! ${moduleData.pass_count}/${moduleData.total_tests} parity confirmed after ${moduleData.repair_attempts} repair.`,
-    }
-  }
-  if (moduleData.status === 'VERIFIED') {
-    return {
-      state: 'VERIFIED',
-      caption: `Pass@1 clean parity: ${moduleData.pass_count}/${moduleData.total_tests} verified & sealed.`,
+      caption: `Ready for review: ${moduleData.pass_count}/${moduleData.total_tests} tested cases match.`,
     }
   }
   return { state: 'IDLE', caption: null }
@@ -216,16 +121,24 @@ export default function VerificationStudio({
   voiceAction = null,
   onModuleChange = null,
 }) {
-  const [selectedSample, setSelectedSample] = useState(initialSample || SAMPLE_NAMES[0])
+  const defaultSample = initialSample || (SAMPLE_NAMES.includes('tax_payroll.c') ? 'tax_payroll.c' : SAMPLE_NAMES[0])
+  const [selectedSample, setSelectedSample] = useState(defaultSample)
   const [uploadedSamples, setUploadedSamples] = useState({})
-  const [useFixture, setUseFixture] = useState(true)
-  const [studioMode, setStudioMode] = useState('simple') // 'simple' | 'pro'
+  const [studioMode, setStudioMode] = useState(getInitialMode) // 'user' | 'dev'
+  const [liveGemini, setLiveGemini] = useState(false) // OFF by default so tokens aren't wasted
+  const useFixture = !liveGemini
   const [moduleData, setModuleData] = useState(null)
-  const [activeFnIdx, setActiveFnIdx] = useState(0)
+  const [pythonDraft, setPythonDraft] = useState('')
+  const [sealBroken, setSealBroken] = useState(false)
+  const [behaviourMode, setBehaviourMode] = useState('preserve') // 'preserve' | 'intentional'
+  const [reviewState, setReviewState] = useState('pending_review')
+  const [reviewerNote, setReviewerNote] = useState('')
+  const [deltaHistory, setDeltaHistory] = useState([])
+  const [selectedMapEntry, setSelectedMapEntry] = useState(null)
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [animatedCount, setAnimatedCount] = useState(0)
-  const [testFilter, setTestFilter] = useState('all')
+  const [moneyImpact, setMoneyImpact] = useState(null)
 
   const [customInputs, setCustomInputs] = useState({})
   const [customResult, setCustomResult] = useState(null)
@@ -233,30 +146,29 @@ export default function VerificationStudio({
   const [customLoading, setCustomLoading] = useState(false)
 
   const [proofResult, setProofResult] = useState(null)
-  const [proofLoading, setProofLoading] = useState(false)
+  const [resealLoading, setResealLoading] = useState(false)
+  const [bundleLoading, setBundleLoading] = useState(false)
+  const [reportModal, setReportModal] = useState(null)
+  const [sim429Loading, setSim429Loading] = useState(false)
+  const [sim429Result, setSim429Result] = useState(null)
+  const [confirmReject, setConfirmReject] = useState(false)
+  const [toastMsg, setToastMsg] = useState('')
+  const [showRepoModal, setShowRepoModal] = useState(false)
 
-  const [repoData, setRepoData] = useState(null)
-  const [repoLoading, setRepoLoading] = useState(false)
-  const [githubUrl, setGithubUrl] = useState('')
-  const [batchProgress, setBatchProgress] = useState(null)
-  const [showDevDrawer, setShowDevDrawer] = useState(false)
-  const [showBaselineDrawer, setShowBaselineDrawer] = useState(false)
-  const [showPricingModal, setShowPricingModal] = useState(false)
-
-  const [reviewStates, setReviewStates] = useState({})
-  const [editingPython, setEditingPython] = useState(false)
-  const [editedPyDraft, setEditedPyDraft] = useState('')
-  const [reviewMessage, setReviewMessage] = useState('')
-
-  const [demoStepIdx, setDemoStepIdx] = useState(-1)
-  const [demoAutoPlay, setDemoAutoPlay] = useState(false)
-  const [pipelineLog, setPipelineLog] = useState([])
-
-  const cEditorRef = useRef(null)
-  const cMonacoRef = useRef(null)
-  const decorationsRef = useRef([])
+  const pyEditorRef = useRef(null)
+  const pyMonacoRef = useRef(null)
+  const pyDecorationsRef = useRef([])
   const fileInputRef = useRef(null)
-  const zipInputRef = useRef(null)
+
+  // Keep URL query param ?mode=user | ?mode=dev in sync
+  const switchMode = (nextMode) => {
+    setStudioMode(nextMode)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      url.searchParams.set('mode', nextMode)
+      window.history.replaceState({}, '', url.toString())
+    }
+  }
 
   const loadSample = async (name, cCode = null, fixtureMode = useFixture) => {
     setLoading(true)
@@ -264,64 +176,33 @@ export default function VerificationStudio({
     setCustomResult(null)
     setCustomError('')
     setProofResult(null)
-    setEditingPython(false)
-    setEditedPyDraft('')
-    setReviewMessage('')
+    setSealBroken(false)
+    setSelectedMapEntry(null)
+    setMoneyImpact(null)
+    setSim429Result(null)
+    setReviewState('pending_review')
+    setReviewerNote('')
+    setBehaviourMode('preserve')
     try {
       const data = await analyzeModule({ moduleName: name, cCode, useFixture: fixtureMode })
       setModuleData(data)
+      setPythonDraft(data.python_code || '')
       onModuleChange?.(data)
-      setActiveFnIdx(0)
-      const now = new Date().toLocaleTimeString([], { hour12: false })
-      const entries = [
-        { time: now, stage: 'AST GATE', detail: `Parsed ${data.functions?.length || 0} function(s) from ${data.module}`, tone: 'blueprint' },
-      ]
-      if (data.scrubbed_secrets?.length > 0) {
-        entries.push({
-          time: now,
-          stage: 'SCRUBBER',
-          detail: `Redacted ${data.scrubbed_secrets.map((s) => `${s.identifier} → ${s.placeholder}`).join(', ')} (original C kept local)`,
-          tone: 'amber',
+      const fn = data.functions?.[0]
+      const params = getDefaultParams(data, fn)
+      setCustomInputs(getDefaultCustomInputs(params))
+
+      if (data.raw_python_code && fn?.name && data.status !== 'MANUAL_STUB_REQUIRED') {
+        computeMoneyImpact({
+          module_name: data.module,
+          function_name: fn.name,
+          python_code: data.python_code,
+          raw_python_code: data.raw_python_code,
+          record_count: 1000,
         })
-      } else {
-        entries.push({ time: now, stage: 'SCRUBBER', detail: 'No hardcoded secret patterns detected.', tone: 'neutral' })
+          .then(setMoneyImpact)
+          .catch(() => {})
       }
-      if (data.status === 'MANUAL_STUB_REQUIRED') {
-        const calls = (data.functions?.[0]?.side_effects || []).map((s) => s.call).join(', ')
-        entries.push({
-          time: now,
-          stage: 'QUARANTINE',
-          detail: `Stopped before Gemini — unsafe calls detected: ${calls || 'external I/O'}`,
-          tone: 'plum',
-        })
-      } else {
-        entries.push({
-          time: now,
-          stage: 'ORACLE',
-          detail: `Compiled C vs Python: ${data.pass_count}/${data.total_tests} passed (${data.gcov_pct}% gcov, ${data.repair_attempts} repair)`,
-          tone: data.pass_count === data.total_tests ? 'emerald' : 'signal',
-        })
-        if (data.manifest?.signature?.signature_b64) {
-          entries.push({
-            time: now,
-            stage: 'ED25519',
-            detail: `Manifest signed with pinned key (${data.manifest.signature.trusted_key_id})`,
-            tone: 'emerald',
-          })
-        }
-      }
-      setPipelineLog(entries)
-      const firstFn = data.functions?.[0]
-      const params = getDefaultParams(data, firstFn)
-      const defaults = {}
-      params.forEach((p) => {
-        if (p.name === 'gross_salary') defaults[p.name] = 100005.0
-        else if (p.name === 'regime_code') defaults[p.name] = 1
-        else if (p.name === 'delta_amount') defaults[p.name] = -7
-        else if (p.name === 'num_buckets') defaults[p.name] = 3
-        else defaults[p.name] = 0
-      })
-      setCustomInputs(defaults)
     } catch (err) {
       setError(err.message || 'Failed to analyze module')
     } finally {
@@ -331,9 +212,25 @@ export default function VerificationStudio({
 
   useEffect(() => {
     const customCode = uploadedSamples[selectedSample] || null
-    loadSample(selectedSample, customCode, customCode ? false : useFixture)
+    loadSample(selectedSample, customCode, customCode ? !liveGemini : useFixture)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSample])
+
+  // Keyboard shortcuts: Shift+D toggles User|Dev Mode, Cmd/Ctrl+Enter runs custom check
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.shiftKey && (e.key === 'D' || e.key === 'd') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        e.preventDefault()
+        switchMode(studioMode === 'user' ? 'dev' : 'user')
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault()
+        handleRunCustom()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studioMode, customInputs, moduleData, pythonDraft])
 
   useEffect(() => {
     if (!voiceAction) return
@@ -349,37 +246,44 @@ export default function VerificationStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceAction])
 
-  const activeFn = moduleData?.functions?.[activeFnIdx] || null
-
-  useEffect(() => {
-    const target = moduleData?.pass_count ?? 0
-    const counter = { value: 0 }
-    anime({
-      targets: counter,
-      value: target,
-      round: 1,
-      duration: 600,
-      easing: 'easeOutExpo',
-      update: () => setAnimatedCount(counter.value),
-    })
-  }, [moduleData])
-
-  const highlightCLines = (cLines) => {
-    if (!cEditorRef.current || !cMonacoRef.current || !cLines) return
-    const [start, end] = cLines
-    decorationsRef.current = cEditorRef.current.deltaDecorations(decorationsRef.current, [
-      {
-        range: new cMonacoRef.current.Range(start, 1, end, 1),
-        options: { isWholeLine: true, className: 'monaco-line-highlight-amber' },
-      },
-    ])
-    cEditorRef.current.revealLineInCenter(start)
+  const activeFn = moduleData?.functions?.[0] || null
+  const activeParams = getDefaultParams(moduleData, activeFn)
+  const verdicts = moduleData?.verdict_counts || {
+    MATCH: moduleData?.pass_count ?? 0,
+    MISMATCH: Math.max(0, (moduleData?.total_tests ?? 0) - (moduleData?.pass_count ?? 0)),
+    NO_RELIABLE_ANSWER: (moduleData?.ub_findings || []).length,
+    NOT_TESTED: moduleData?.status === 'MANUAL_STUB_REQUIRED' ? 1 : 0,
   }
 
-  const handlePythonCursorClick = (pyLine) => {
+  const handleCLineClick = (cLine) => {
     const map = moduleData?.line_map || activeFn?.line_map || []
-    const match = map.find((m) => pyLine >= m.py_lines[0] && pyLine <= m.py_lines[1])
-    if (match) highlightCLines(match.c_lines)
+    const entry = map.find((m) => cLine >= m.c_lines[0] && cLine <= m.c_lines[1])
+    if (!entry) return
+    setSelectedMapEntry(entry)
+    if (pyEditorRef.current && pyMonacoRef.current) {
+      const [start, end] = entry.py_lines
+      pyDecorationsRef.current = pyEditorRef.current.deltaDecorations(pyDecorationsRef.current, [
+        {
+          range: new pyMonacoRef.current.Range(start, 1, end, 1),
+          options: { isWholeLine: true, className: 'monaco-line-highlight' },
+        },
+      ])
+      pyEditorRef.current.revealLineInCenter(start)
+    }
+  }
+
+  const handlePythonEdit = (value) => {
+    const next = value ?? ''
+    setPythonDraft(next)
+    if (moduleData && next.trim() !== (moduleData.python_code || '').trim()) {
+      setSealBroken(true)
+      setProofResult({
+        valid: false,
+        reason: 'SEAL BROKEN: Python code was edited after Ed25519 signing. Click Rerun & Re-Seal.',
+      })
+    } else {
+      setSealBroken(false)
+    }
   }
 
   const handleUpload = async (e) => {
@@ -388,37 +292,13 @@ export default function VerificationStudio({
     const text = await file.text()
     setUploadedSamples((prev) => ({ ...prev, [file.name]: text }))
     setSelectedSample(file.name)
+    if (!liveGemini) {
+      setError('Live AI is OFF (0 tokens used). Turn on "AI: ON" in the top bar to translate custom uploaded .c files with Gemini.')
+      e.target.value = ''
+      return
+    }
     await loadSample(file.name, text, false)
     e.target.value = ''
-  }
-
-  const handleLoadRepo = async ({ mode = 'demo', url = '', zipFile = null }) => {
-    setRepoLoading(true)
-    setError('')
-    try {
-      const data = await ingestRepo({ mode, githubUrl: url, zipFile })
-      setRepoData(data)
-      setBatchProgress(null)
-    } catch (err) {
-      setError(err.message || 'Repo ingestion failed')
-    } finally {
-      setRepoLoading(false)
-    }
-  }
-
-  const handleRunBatchOrder = async () => {
-    if (!repoData?.call_graph?.nodes?.length) return
-    const nodes = repoData.call_graph.nodes
-    for (let i = 0; i < nodes.length; i += 1) {
-      const node = nodes[i]
-      setBatchProgress({ current: i + 1, total: nodes.length, active: node.function_name })
-      setSelectedSample(node.module_name)
-      const fileObj = repoData.files.find((f) => f.path === node.file)
-      if (!node.gated) {
-        await loadSample(node.module_name, fileObj?.c_code || null, useFixture)
-      }
-    }
-    setBatchProgress({ current: nodes.length, total: nodes.length, active: 'Complete' })
   }
 
   const handleRunCustom = async () => {
@@ -429,13 +309,15 @@ export default function VerificationStudio({
     try {
       const numericInputs = {}
       Object.entries(customInputs).forEach(([k, v]) => {
-        numericInputs[k] = Number(v)
+        const num = Number(v)
+        if (!Number.isFinite(num)) throw new Error(`Invalid numeric value for ${k}`)
+        numericInputs[k] = num
       })
       const res = await runCustomInput({
         moduleName: moduleData.module,
         functionName: activeFn.name,
         cCode: moduleData.original_c_code || moduleData.c_code,
-        pythonCode: activeFn.python_code || moduleData.python_code,
+        pythonCode: pythonDraft || moduleData.python_code,
         inputs: numericInputs,
       })
       setCustomResult(res)
@@ -446,59 +328,8 @@ export default function VerificationStudio({
     }
   }
 
-  const handleDownloadManifest = () => {
-    if (!moduleData?.manifest) return
-    const blob = new Blob([JSON.stringify(moduleData.manifest, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${moduleData.module}.manifest.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
-  const handleExportDossier = () => {
-    if (!moduleData) return
-    const fnName = activeFn?.name || moduleData.module
-    const key = `${moduleData.module}::${fnName}`
-    const review = reviewStates[key] || activeFn?.review_state || 'pending_review'
-    const md = [
-      `# VeriModern Verification Dossier — ${moduleData.module}`,
-      ``,
-      `- **Function**: \`${fnName}\``,
-      `- **Status**: \`${moduleData.status}\``,
-      `- **Human Review Decision**: \`${review}\``,
-      `- **Differential Parity**: ${moduleData.pass_count ?? 0}/${moduleData.total_tests ?? 0}`,
-      `- **gcov Branch Coverage**: ${moduleData.gcov_pct ?? 0}%`,
-      `- **Oracle Mutation Kill Rate**: 18/20 (90.0%) vs 0/20 Compile-Only`,
-      `- **Secrets Scrubbed**: ${(moduleData.scrubbed_secrets || []).map((s) => `${s.identifier} -> ${s.placeholder}`).join(', ') || 'None'}`,
-      `- **Ed25519 Signature**: ${moduleData.manifest?.signature?.signature_b64 ? 'Present (pinned key: ' + moduleData.manifest.signature.trusted_key_id + ')' : 'Not emitted'}`,
-      ``,
-      `> **Trust Framing**: Ed25519 signature proves integrity of this exact code, inputs, and test log since verification; correctness evidence comes from differential coverage, sanitizer checks, and mutation kill rate.`,
-      ``,
-      `## Original / Scrubbed C Source`,
-      '```c',
-      moduleData.c_code || '',
-      '```',
-      ``,
-      `## Generated Python 3`,
-      '```python',
-      moduleData.python_code || '',
-      '```',
-    ].join('\n')
-
-    const blob = new Blob([md], { type: 'text/markdown' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${moduleData.module}.dossier.md`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   const handleVerifyProof = async (tamper = false) => {
     if (!moduleData?.manifest) return
-    setProofLoading(true)
     setProofResult(null)
     try {
       const payload = JSON.parse(JSON.stringify(moduleData.manifest))
@@ -511,976 +342,706 @@ export default function VerificationStudio({
       setProofResult({ ...res, tamperedAttempt: tamper })
     } catch (err) {
       setProofResult({ valid: false, reason: err.message, tamperedAttempt: tamper })
-    } finally {
-      setProofLoading(false)
     }
   }
 
-  const activeParams = getDefaultParams(moduleData, activeFn)
-  const scrubbedCount = moduleData?.scrubbed_secrets?.length ?? 0
-  const reviewKey = activeFn ? `${moduleData?.module}::${activeFn.name}` : ''
-  const currentReviewState = reviewStates[reviewKey] || activeFn?.review_state || 'pending_review'
-  const requiresHumanAttention =
-    activeFn?.status === 'Manual Stub Required' ||
-    activeFn?.status === 'Needs Review' ||
-    Boolean(activeFn?.requires_human_review)
+  const handleRerunAndReseal = async () => {
+    if (!moduleData || !activeFn) return
+    setResealLoading(true)
+    setError('')
+    try {
+      const res = await rerunAndReseal({
+        module_name: moduleData.module,
+        function_name: activeFn.name,
+        c_code: moduleData.original_c_code || moduleData.c_code,
+        edited_python_code: pythonDraft,
+        reviewer_note: reviewerNote || 'Reviewer approved delta.',
+      })
+      setSealBroken(false)
+      setReviewState('edited')
+      const entry = {
+        classification: res.classification,
+        timestamp: res.timestamp,
+        reviewer_note: res.reviewer_note,
+      }
+      setDeltaHistory((prev) => [entry, ...prev])
+      setModuleData((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: res.status,
+              python_code: pythonDraft,
+              manifest: res.manifest,
+              pass_count: res.sandbox_result?.pass_count ?? prev.pass_count,
+              total_tests: res.sandbox_result?.total_tests ?? prev.total_tests,
+              delta_history: [entry, ...(prev.delta_history || [])],
+            }
+          : prev
+      )
+      setProofResult({
+        valid: true,
+        reason: `HUMAN-APPROVED DELTA re-sealed at ${res.timestamp} with Ed25519.`,
+      })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setResealLoading(false)
+    }
+  }
 
   const handleReviewDecision = async (decision) => {
     if (!moduleData || !activeFn) return
-    setReviewMessage('')
     try {
       const res = await submitReviewDecision({
         module_name: moduleData.module,
         function_name: activeFn.name,
         decision,
-        edited_python_code: decision === 'edited' ? editedPyDraft : null,
-        c_code: moduleData.original_c_code || moduleData.c_code,
-        rerun_verification: false,
+        edited_python_code: decision === 'edited' ? pythonDraft : null,
       })
-      setReviewStates((prev) => ({ ...prev, [reviewKey]: res.review_state }))
-      if (decision === 'edited') {
-        setEditingPython(false)
-        setModuleData((prev) =>
-          prev
-            ? {
-                ...prev,
-                python_code: editedPyDraft,
-                functions: prev.functions.map((f) =>
-                  f.name === activeFn.name ? { ...f, python_code: editedPyDraft } : f
-                ),
-              }
-            : prev
-        )
-      }
-      setReviewMessage(`Saved review state: ${res.review_state.toUpperCase()}`)
+      setReviewState(res.review_state)
+      setConfirmReject(false)
+      setToastMsg(`Review recorded: ${res.review_state.toUpperCase()}`)
+      setTimeout(() => setToastMsg(''), 3000)
     } catch (err) {
-      setReviewMessage(`Error: ${err.message}`)
+      setError(err.message)
     }
   }
 
-  const mochi = computeMochiState({
-    loading,
-    customLoading,
-    moduleData,
-    activeFn,
-    proofResult,
-    customResult,
-  })
-
-  const DEMO_FLOW_STEPS = [
-    {
-      title: '1. Secret Scrubber & AST Parse',
-      duration: '0:00–0:25',
-      say: 'payroll_tax.c loaded — DUMMY_API_KEY was scrubbed locally to __REDACTED_SECRET_1__ before Gemini ever saw it.',
-      run: () => setSelectedSample('payroll_tax.c'),
-    },
-    {
-      title: '2. Live Differential Match (100005.0)',
-      duration: '0:25–0:55',
-      say: 'Running gross_salary=100005, regime_code=1 live through real compiled gcc vs repaired Python (2501 == 2501).',
-      run: () => handleRunCustom(),
-    },
-    {
-      title: '3. Verify Ed25519 Integrity Proof',
-      duration: '0:55–1:20',
-      say: 'Manifest verified against pinned keys/ed25519_pub.pem — exact code, inputs, and test log intact.',
-      run: () => handleVerifyProof(false),
-    },
-    {
-      title: '4. Live 1-Byte Tamper Test',
-      duration: '1:20–1:45',
-      say: 'Altering gcov coverage by 0.1 immediately triggers TAMPER DETECTED from Ed25519 verification.',
-      run: () => handleVerifyProof(true),
-    },
-    {
-      title: '5. Negative Modulo Fix (ledger_modulo.c)',
-      duration: '1:45–2:10',
-      say: '(-7, 3) catches Python // and % drift (-98 vs C -70) and repairs to truncating division + math.fmod.',
-      run: () => setSelectedSample('ledger_modulo.c'),
-    },
-    {
-      title: '6. I/O Security Gate (legacy_io_audit.c)',
-      duration: '2:10–2:35',
-      say: 'fopen/fclose/socket quarantined upfront as MANUAL STUB REQUIRED — zero LLM calls, 0/0 tests.',
-      run: () => setSelectedSample('legacy_io_audit.c'),
-    },
-    {
-      title: '7. Measured Benchmarks (18/20 & 16/16)',
-      duration: '2:35–3:00',
-      say: 'Real gcc runs: 18/20 (90.0%) mutation kill rate vs 0/20 compile-only, and 10/16 → 16/16 corpus pass rate.',
-      run: () => setShowBaselineDrawer(true),
-    },
-  ]
-
-  const runDemoStep = (nextIdx) => {
-    if (nextIdx < 0) {
-      setDemoStepIdx(-1)
-      setDemoAutoPlay(false)
-      return
+  const handleOpenChangeReport = async () => {
+    if (!moduleData) return
+    try {
+      const res = await fetchChangeReport({ ...moduleData, python_code: pythonDraft, delta_history: deltaHistory })
+      setReportModal(res)
+    } catch (err) {
+      setError(err.message)
     }
-    if (nextIdx >= DEMO_FLOW_STEPS.length) {
-      setDemoAutoPlay(false)
-      return
-    }
-    setDemoStepIdx(nextIdx)
-    DEMO_FLOW_STEPS[nextIdx].run()
   }
 
-  useEffect(() => {
-    if (!demoAutoPlay || demoStepIdx < 0) return undefined
-    const timer = setTimeout(() => {
-      if (demoStepIdx + 1 < DEMO_FLOW_STEPS.length) {
-        runDemoStep(demoStepIdx + 1)
-      } else {
-        setDemoAutoPlay(false)
-      }
-    }, 6500)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demoAutoPlay, demoStepIdx])
+  const handleDownloadAuditBundle = async () => {
+    if (!moduleData) return
+    setBundleLoading(true)
+    try {
+      await downloadAuditBundle({ ...moduleData, python_code: pythonDraft, delta_history: deltaHistory })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBundleLoading(false)
+    }
+  }
+
+  const handleSimulate429 = async () => {
+    setSim429Loading(true)
+    setSim429Result(null)
+    try {
+      await analyzeModule({
+        moduleName: selectedSample,
+        useFixture: true,
+        simulate429: true,
+      })
+    } catch (err) {
+      setSim429Result({ status: 429, message: err.message })
+    } finally {
+      setSim429Loading(false)
+    }
+  }
+
+  const mochi = computeMochiState({ loading, sealBroken, moduleData, proofResult, customResult })
+  const allSamples = [...SAMPLE_NAMES, ...Object.keys(uploadedSamples)]
+  const secrets = moduleData?.scrubbed_secrets || []
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F3EFE6] text-[#1C1917]">
-      {/* Analog Lab Header */}
-      <header className="h-14 px-4 md:px-5 border-b-[1.5px] border-[#1C1917] bg-[#FAF8F3] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
+      {/* Minimal Top Bar */}
+      <header className="h-14 px-4 md:px-6 border-b-[1.5px] border-[#1C1917] bg-[#FAF8F3] flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             onClick={onBackToLanding}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#EAE4D7] border-[1.5px] border-[#1C1917] text-xs font-bold text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FAF8F3] whitespace-nowrap transition"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EAE4D7] border-[1.5px] border-[#1C1917] text-xs font-bold whitespace-nowrap"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Overview</span>
           </button>
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded bg-[#1C1917] flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 text-[#10B981]" />
-            </div>
-            <span className="font-extrabold tracking-tight text-sm text-[#1C1917]">VeriModern</span>
-            <span className="hidden md:inline text-[11px] font-mono text-[#57534E]">
-              Analog Lab Studio
-            </span>
-          </div>
+
+          <select
+            value={selectedSample}
+            onChange={(e) => setSelectedSample(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg bg-white border-[1.5px] border-[#1C1917] font-mono text-xs font-bold text-[#1C1917] max-w-[200px]"
+          >
+            {allSamples.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+
+          <input ref={fileInputRef} type="file" accept=".c,.h" onChange={handleUpload} className="hidden" />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] border-[1.5px] border-dashed border-[#1C1917] text-xs font-bold whitespace-nowrap"
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Upload .c</span>
+          </button>
+
+          <button
+            onClick={() => setShowRepoModal(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#EAE4D7] hover:bg-[#FEF3C7] border-[1.5px] border-[#1C1917] text-xs font-bold whitespace-nowrap"
+          >
+            <FolderGit2 className="w-3.5 h-3.5 text-[#C97A2B]" />
+            <span className="hidden lg:inline">Import GitHub Repo</span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-2 text-xs">
-          {/* Simple vs Pro Mode Toggle */}
-          <div className="inline-flex p-0.5 rounded-lg bg-[#EAE4D7] border-[1.5px] border-[#1C1917] shadow-tactile-sm">
-            <button
-              onClick={() => setStudioMode('simple')}
-              className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap transition ${
-                studioMode === 'simple'
-                  ? 'bg-[#1D4ED8] text-white'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              Simple
-            </button>
-            <button
-              onClick={() => setStudioMode('pro')}
-              className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap transition ${
-                studioMode === 'pro'
-                  ? 'bg-[#1C1917] text-[#FAF8F3]'
-                  : 'text-[#57534E] hover:text-[#1C1917]'
-              }`}
-            >
-              Pro
-            </button>
-          </div>
-          {studioMode === 'pro' && (
-            <>
-              <button
-                onClick={() => runDemoStep(0)}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#D97706] hover:bg-[#B45309] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-white font-bold whitespace-nowrap transition"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                3-Min Demo
-              </button>
-              <button
-                onClick={() => setShowBaselineDrawer(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-[#1C1917] font-bold hover:bg-[#FEF3C7] whitespace-nowrap transition"
-              >
-                <BarChart3 className="w-3.5 h-3.5 text-[#D97706]" />
-                Benchmarks
-              </button>
-              <button
-                onClick={() => setShowDevDrawer(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-[#1C1917] font-bold hover:bg-[#DBEAFE] whitespace-nowrap transition"
-              >
-                <Terminal className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                CLI / CI
-              </button>
-              <button
-                onClick={() => setShowPricingModal(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-[#1C1917] font-bold hover:bg-[#D1FAE5] whitespace-nowrap transition"
-              >
-                <CreditCard className="w-3.5 h-3.5 text-[#059669]" />
-                Plans
-              </button>
-            </>
-          )}
-          <label className="flex items-center gap-1.5 cursor-pointer text-[#57534E] font-semibold whitespace-nowrap ml-1">
-            <input
-              type="checkbox"
-              checked={useFixture}
-              onChange={(e) => {
-                setUseFixture(e.target.checked)
-                loadSample(selectedSample, null, e.target.checked)
-              }}
-              className="accent-[#1D4ED8]"
-            />
-            Replay
-          </label>
-          <span
-            className={`stamp px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
-              isLiveBackendConfigured() && !useFixture
-                ? 'bg-[#D1FAE5] text-[#065F46] border-[#065F46]'
-                : 'bg-[#FEF3C7] text-[#92400E] border-[#92400E]'
+        {/* Center Segmented Toggle: User Mode | Dev Mode (with icons + Shift+D hint) */}
+        <div className="inline-flex items-center p-0.5 rounded-lg bg-[#EAE4D7] border-[1.5px] border-[#1C1917] shadow-tactile-sm shrink-0">
+          <button
+            onClick={() => switchMode('user')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold whitespace-nowrap transition ${
+              studioMode === 'user' ? 'bg-[#2E6F4E] text-white' : 'text-[#57534E] hover:text-[#1C1917]'
             }`}
           >
-            {isLiveBackendConfigured() && !useFixture ? 'LIVE API' : 'DEMO REPLAY'}
-          </span>
+            <User className="w-3.5 h-3.5" />
+            User Mode
+          </button>
+          <button
+            onClick={() => switchMode('dev')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-bold whitespace-nowrap transition ${
+              studioMode === 'dev' ? 'bg-[#1C1917] text-[#FAF8F3]' : 'text-[#57534E] hover:text-[#1C1917]'
+            }`}
+            title="Shortcut: Shift+D"
+          >
+            <Wrench className="w-3.5 h-3.5" />
+            Dev Mode
+            <kbd className="hidden lg:inline ml-1 px-1 py-0.2 rounded bg-white/15 text-[9px] font-mono">⇧D</kbd>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={() => setLiveGemini((v) => !v)}
+            title="Toggle Live Gemini API calls (OFF by default to save tokens)"
+            className={`px-2.5 py-1.5 rounded-lg border-[1.5px] border-[#1C1917] text-[11px] font-mono font-bold whitespace-nowrap transition ${
+              liveGemini
+                ? 'bg-[#FEF3C7] text-[#92400E]'
+                : 'bg-[#EAE4D7] text-[#57534E]'
+            }`}
+          >
+            {liveGemini ? 'AI: ON (Live)' : 'AI: OFF (0 tokens)'}
+          </button>
+
+          <button
+            onClick={handleDownloadAuditBundle}
+            disabled={bundleLoading || !moduleData}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#059669] hover:bg-[#047857] text-white border-[1.5px] border-[#1C1917] shadow-tactile-sm text-xs font-bold whitespace-nowrap disabled:opacity-50"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{bundleLoading ? 'Bundling...' : 'Export Audit Bundle (.zip)'}</span>
+          </button>
         </div>
       </header>
 
-      {/* Main 3-Panel Analog Lab Workbench */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
-        {/* Left Sidebar — Warm Sand */}
-        <aside className="lg:col-span-2 border-r-[1.5px] border-[#1C1917] bg-[#EAE4D7] p-3.5 flex flex-col gap-4 overflow-y-auto">
-          <div>
-            <h2 className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#57534E] mb-2">
-              Samples
-            </h2>
-            <div className="flex flex-col gap-1.5">
-              {[...SAMPLE_NAMES, ...Object.keys(uploadedSamples)].map((name) => {
-                const isUploaded = Boolean(uploadedSamples[name])
-                return (
-                  <button
-                    key={name}
-                    onClick={() => setSelectedSample(name)}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-mono border-[1.5px] border-[#1C1917] transition ${
-                      selectedSample === name
-                        ? 'bg-[#DBEAFE] text-[#1E40AF] font-bold shadow-tactile-sm'
-                        : 'bg-[#FAF8F3] text-[#1C1917] hover:bg-[#F3EFE6]'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <FileCode2 className="w-3.5 h-3.5 shrink-0 text-[#D97706]" />
-                      <span className="truncate">{name}</span>
-                    </span>
-                    {isUploaded && (
-                      <span className="stamp text-[8px] px-1 py-0.5 rounded bg-[#D1FAE5] text-[#065F46] border-[#065F46] shrink-0">
-                        NEW
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </div>
-            <input ref={fileInputRef} type="file" accept=".c,.h" onChange={handleUpload} className="hidden" />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              className="mt-2.5 w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border-[1.5px] border-dashed border-[#1C1917] bg-[#FAF8F3]/70 text-[#1C1917] hover:bg-[#FAF8F3] whitespace-nowrap transition"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Upload .c
-            </button>
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 md:px-6 py-4 flex flex-col gap-4">
+        {error && (
+          <div className="p-3 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#991B1B] text-[#991B1B] text-xs font-semibold flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+            {error}
           </div>
+        )}
 
-          {/* Redactions Summary (Pro Mode only) */}
-          {studioMode === 'pro' && (
-          <div className="px-3 py-2 rounded-lg bg-[#FAF8F3] border-[1.5px] border-[#1C1917] flex items-center justify-between text-[11px] font-mono">
-            <span className="text-[#57534E] flex items-center gap-1.5 font-semibold">
-              <Lock className="w-3.5 h-3.5 text-[#D97706]" />
-              Redactions
+        {/* Dynamic Secret-Scrubbed Badge (always refreshed per file!) */}
+        {secrets.length > 0 && (
+          <div className="px-3.5 py-2 rounded-lg bg-[#FEF3C7] border-[1.5px] border-[#92400E] text-[#92400E] text-xs font-mono font-bold flex items-center justify-between gap-2 shadow-tactile-sm">
+            <span className="inline-flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" />
+              SECRET SCRUBBED LOCALLY ({moduleData?.module}):{' '}
+              {secrets.map((s) => `${s.identifier} → ${s.placeholder}`).join(' · ')}
             </span>
-            <span
-              className={`stamp px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
-                scrubbedCount > 0
-                  ? 'bg-[#FEF3C7] text-[#92400E] border-[#92400E]'
-                  : 'bg-[#EAE4D7] text-[#57534E] border-[#57534E]'
+            <span className="hidden sm:inline text-[10px] uppercase">Original C kept local</span>
+          </div>
+        )}
+
+        {/* 4 Honest Verdict Cards (Multi-signal: Color + Icon + Label + Count) */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 tabular-nums">
+          <div className="p-3.5 rounded-2xl bg-[#D1FAE5] border border-[#065F46]/40">
+            <div className="text-[10px] font-mono font-bold text-[#065F46] flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5" /> MATCH
+            </div>
+            <div className="text-2xl font-mono font-extrabold text-[#065F46] mt-0.5">{verdicts.MATCH}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-[#FEE2E2] border border-[#991B1B]/40">
+            <div className="text-[10px] font-mono font-bold text-[#991B1B] flex items-center gap-1.5">
+              <XCircle className="w-3.5 h-3.5" /> MISMATCH
+            </div>
+            <div className="text-2xl font-mono font-extrabold text-[#991B1B] mt-0.5">{verdicts.MISMATCH}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-[#FEF3C7] border border-[#92400E]/40">
+            <div className="text-[10px] font-mono font-bold text-[#92400E] flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" /> NO RELIABLE ANSWER
+            </div>
+            <div className="text-2xl font-mono font-extrabold text-[#92400E] mt-0.5">{verdicts.NO_RELIABLE_ANSWER}</div>
+          </div>
+          <div className="p-3.5 rounded-2xl bg-[#EDE9FE] border border-[#5B21B6]/40">
+            <div className="text-[10px] font-mono font-bold text-[#5B21B6] flex items-center gap-1.5">
+              <Ban className="w-3.5 h-3.5" /> NOT TESTED
+            </div>
+            <div className="text-2xl font-mono font-extrabold text-[#5B21B6] mt-0.5">{verdicts.NOT_TESTED}</div>
+          </div>
+        </div>
+
+        {/* 1-Click Starter Templates Strip (prevents blank empty state) */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-mono text-[11px] text-[#57534E]">Starter templates:</span>
+          {['tax_payroll.c', 'ledger_modulo.c', 'legacy_io_audit.c'].map((tpl) => (
+            <button
+              key={tpl}
+              onClick={() => setSelectedSample(tpl)}
+              className={`px-2.5 py-1 rounded-lg font-mono text-[11px] border transition ${
+                selectedSample === tpl
+                  ? 'bg-[#2E6F4E] text-white border-[#1C1917] font-bold'
+                  : 'bg-[#FAF8F3] text-[#1C1917] border-[#1C1917]/25 hover:bg-[#EAE4D7]'
               }`}
             >
-              {scrubbedCount}
-            </span>
-          </div>
-          )}
+              {tpl}
+            </button>
+          ))}
+        </div>
 
-          {/* Repo Sync (Pro Mode only) */}
-          {studioMode === 'pro' && (
-          <div className="p-2.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm flex flex-col gap-1.5">
-            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#57534E] flex items-center gap-1.5">
-              <FolderGit2 className="w-3.5 h-3.5 text-[#1D4ED8]" />
-              Repo Sync
-            </div>
-            <button
-              onClick={() => handleLoadRepo({ mode: 'demo' })}
-              disabled={repoLoading}
-              className="w-full px-2 py-1.5 rounded bg-[#DBEAFE] border-[1.5px] border-[#1E40AF] text-[#1E40AF] text-[10px] font-bold whitespace-nowrap"
-            >
-              {repoLoading ? 'Loading...' : 'Load Demo Repo'}
-            </button>
-            <input
-              ref={zipInputRef}
-              type="file"
-              accept=".zip"
-              onChange={(e) => {
-                const zf = e.target.files?.[0]
-                if (zf) handleLoadRepo({ mode: 'zip', zipFile: zf })
-              }}
-              className="hidden"
-            />
-            <button
-              onClick={() => zipInputRef.current?.click()}
-              className="w-full px-2 py-1 rounded bg-[#EAE4D7] border border-[#1C1917] text-[#1C1917] text-[10px] font-semibold"
-            >
-              Upload .zip Repo
-            </button>
-            <div className="flex gap-1">
-              <input
-                type="text"
-                placeholder="GitHub URL"
-                value={githubUrl}
-                onChange={(e) => setGithubUrl(e.target.value)}
-                className="flex-1 min-w-0 px-2 py-1 rounded bg-[#F3EFE6] border border-[#1C1917] text-[10px] font-mono text-[#1C1917]"
-              />
-              <button
-                onClick={() => githubUrl && handleLoadRepo({ mode: 'github_url', url: githubUrl })}
-                className="px-2 py-1 rounded bg-[#1C1917] text-[#FAF8F3] text-[10px] font-bold"
-              >
-                Sync
-              </button>
-            </div>
-            {repoData && (
-              <div className="pt-1.5 border-t border-[#1C1917]/20 flex flex-col gap-1">
-                <div className="text-[10px] font-mono text-[#57534E] flex justify-between">
-                  <span className="truncate">{repoData.repo_name}</span>
-                  <span className="text-[#059669] font-bold">{repoData.summary.total_files}f</span>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] font-mono text-[#57534E]">
-                  <GitBranch className="w-3 h-3 text-[#D97706]" />
-                  Order ({repoData.call_graph.execution_order.length})
-                </div>
-                {repoData.call_graph.nodes.map((node, i) => (
-                  <button
-                    key={node.id}
-                    onClick={() => {
-                      setSelectedSample(node.module_name)
-                      const fileObj = repoData.files.find((f) => f.path === node.file)
-                      loadSample(node.module_name, fileObj?.c_code || null, useFixture)
-                    }}
-                    className="text-left px-1.5 py-1 rounded bg-[#F3EFE6] border border-[#1C1917]/60 text-[10px] font-mono flex justify-between gap-1"
-                  >
-                    <span className="truncate">{i + 1}. {node.function_name}</span>
-                    <span className={node.gated ? 'text-[#6D28D9] font-bold' : 'text-[#059669] font-bold'}>
-                      {node.gated ? 'STUB' : 'RUN'}
-                    </span>
-                  </button>
-                ))}
-                <button
-                  onClick={handleRunBatchOrder}
-                  className="w-full py-1 rounded bg-[#D1FAE5] border border-[#065F46] text-[#065F46] text-[10px] font-bold"
-                >
-                  {batchProgress ? `${batchProgress.current}/${batchProgress.total} (${batchProgress.active})` : 'Run Batch'}
-                </button>
+        {/* Core Proof Map + Right Executive Inspector */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Proof Map (8 cols) */}
+          <div className="lg:col-span-8 flex flex-col gap-4">
+            {loading ? (
+              <div className="h-[380px] rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] flex items-center justify-center gap-2 font-mono text-sm text-[#57534E]">
+                <RefreshCw className="w-4 h-4 animate-spin text-[#1D4ED8]" />
+                Running oracle verification on {selectedSample}...
               </div>
-            )}
-          </div>
-          )}
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="rounded-xl border-[1.5px] border-[#1C1917] bg-[#FAF8F3] shadow-tactile overflow-hidden">
+                  <div className="px-3 py-2 text-[11px] font-mono font-bold text-[#92400E] bg-[#FEF3C7] border-b-[1.5px] border-[#1C1917] flex justify-between">
+                    <span>LEGACY C ({moduleData?.module})</span>
+                    <span>click line</span>
+                  </div>
+                  <div className="h-[340px]">
+                    <Editor
+                      height="100%"
+                      language="c"
+                      theme="vs"
+                      value={moduleData?.c_code || ''}
+                      onMount={(editor) => {
+                        editor.onMouseDown((e) => {
+                          if (e.target?.position?.lineNumber) {
+                            handleCLineClick(e.target.position.lineNumber)
+                          }
+                        })
+                      }}
+                      options={{
+                        readOnly: true,
+                        minimap: { enabled: false },
+                        fontSize: 12,
+                        fontFamily: 'JetBrains Mono, monospace',
+                        scrollBeyondLastLine: false,
+                      }}
+                    />
+                  </div>
+                </div>
 
-          {/* Functions List (Pro Mode only) */}
-          {studioMode === 'pro' && (
-          <div className="flex-1">
-            <h2 className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#57534E] mb-2">
-              Functions
-            </h2>
-            <div className="flex flex-col gap-2">
-              {(moduleData?.functions || []).map((fn, idx) => (
-                <button
-                  key={fn.name}
-                  onClick={() => setActiveFnIdx(idx)}
-                  className={`p-2.5 rounded-lg text-left border-[1.5px] border-[#1C1917] transition ${
-                    idx === activeFnIdx ? 'bg-[#FAF8F3] shadow-tactile-sm' : 'bg-[#F3EFE6]/70'
+                <div
+                  className={`rounded-xl border-[1.5px] bg-[#FAF8F3] shadow-tactile overflow-hidden ${
+                    moduleData?.status === 'MANUAL_STUB_REQUIRED'
+                      ? 'border-[#5B21B6]'
+                      : sealBroken
+                        ? 'border-[#DC2626]'
+                        : 'border-[#1C1917]'
                   }`}
                 >
-                  <div className="text-xs font-mono font-bold text-[#1C1917] truncate">{fn.name}</div>
-                  <div className="mt-1.5 flex items-center justify-between gap-1">
-                    <span
-                      className={`stamp text-[9px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${
-                        STATUS_STAMP[fn.status] || 'bg-[#EAE4D7] text-[#1C1917] border-[#1C1917]'
-                      }`}
-                    >
-                      {fn.status === 'Manual Stub Required' ? 'Manual Stub' : fn.status}
-                    </span>
-                    <span className="text-[10px] font-mono text-[#57534E] tabular-nums shrink-0">
-                      L{fn.c_line_range?.[0]}–{fn.c_line_range?.[1]}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-          )}
-        </aside>
-
-        {/* Center Diff Workspace — Crisp Paper */}
-        <main className="lg:col-span-7 flex flex-col min-h-0 overflow-y-auto p-3 gap-3">
-          {/* Calm Step-by-Step Demo Strip (Simple Mode) */}
-          {studioMode === 'simple' && (
-            <div className="p-3 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="stamp text-[9px] font-bold px-2 py-0.5 rounded bg-[#DBEAFE] text-[#1E40AF] border-[#1E40AF] whitespace-nowrap">
-                    STEP {Math.max(0, demoStepIdx) + 1} / {DEMO_FLOW_STEPS.length}
-                  </span>
-                  <span className="text-xs font-extrabold text-[#1C1917]">
-                    {DEMO_FLOW_STEPS[Math.max(0, demoStepIdx)].title}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => runDemoStep(Math.max(0, Math.max(0, demoStepIdx) - 1))}
-                    disabled={demoStepIdx <= 0}
-                    className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-[#EAE4D7] border border-[#1C1917] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    Back
-                  </button>
-                  <button
-                    onClick={() => runDemoStep(Math.min(DEMO_FLOW_STEPS.length - 1, Math.max(0, demoStepIdx) + 1))}
-                    disabled={demoStepIdx >= DEMO_FLOW_STEPS.length - 1}
-                    className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded bg-[#1D4ED8] text-white border border-[#1C1917] text-[11px] font-bold disabled:opacity-40 whitespace-nowrap"
-                  >
-                    Next Step
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (demoStepIdx < 0) setDemoStepIdx(0)
-                      setDemoAutoPlay((v) => !v)
-                    }}
-                    className={`px-2 py-1 rounded border border-[#1C1917] text-[10px] font-mono font-bold whitespace-nowrap ${
-                      demoAutoPlay ? 'bg-[#FEE2E2] text-[#991B1B]' : 'bg-[#D1FAE5] text-[#065F46]'
+                  <div
+                    className={`px-3 py-2 text-[11px] font-mono font-bold border-b-[1.5px] flex justify-between ${
+                      moduleData?.status === 'MANUAL_STUB_REQUIRED'
+                        ? 'bg-[#EDE9FE] text-[#5B21B6] border-[#5B21B6]'
+                        : sealBroken
+                          ? 'bg-[#FEE2E2] text-[#991B1B] border-[#DC2626]'
+                          : moduleData?.manifest?.signature?.signature_b64
+                            ? 'bg-[#D1FAE5] text-[#065F46] border-[#1C1917]'
+                            : 'bg-[#FEF3C7] text-[#92400E] border-[#1C1917]'
                     }`}
                   >
-                    {demoAutoPlay ? 'Pause' : 'Auto'}
-                  </button>
+                    <span>
+                      PYTHON 3{' '}
+                      {moduleData?.status === 'MANUAL_STUB_REQUIRED'
+                        ? '(QUARANTINED)'
+                        : sealBroken
+                          ? '(SEAL BROKEN)'
+                          : '(EDITABLE)'}
+                    </span>
+                    <span>
+                      {moduleData?.status === 'MANUAL_STUB_REQUIRED'
+                        ? 'QUARANTINED — NOT TESTED'
+                        : sealBroken
+                          ? 'unverified edit'
+                          : moduleData?.manifest?.signature?.signature_b64
+                            ? 'Ed25519 sealed'
+                            : 'UNVERIFIED — NOT SEALED'}
+                    </span>
+                  </div>
+                  <div className="h-[340px]">
+                    <Editor
+                      height="100%"
+                      language="python"
+                      theme="vs"
+                      value={pythonDraft}
+                      onChange={handlePythonEdit}
+                      onMount={(editor, monaco) => {
+                        pyEditorRef.current = editor
+                        pyMonacoRef.current = monaco
+                      }}
+                      options={{
+                        readOnly: false,
+                        minimap: { enabled: false },
+                        fontSize: 12,
+                        fontFamily: 'JetBrains Mono, monospace',
+                        scrollBeyondLastLine: false,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-              <p className="text-[11px] text-[#57534E] leading-snug">
-                {DEMO_FLOW_STEPS[Math.max(0, demoStepIdx)].say}
-              </p>
-            </div>
-          )}
+            )}
 
-          {error && (
-            <div className="p-3 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#991B1B] text-[#991B1B] text-xs font-semibold flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0" />
-              {error}
-            </div>
-          )}
-
-          {scrubbedCount > 0 && (
-            <div className="px-3.5 py-2 rounded-lg bg-[#FEF3C7] border-[1.5px] border-[#92400E] text-[#92400E] text-xs flex items-center gap-2 shadow-tactile-sm">
-              <Lock className="w-4 h-4 shrink-0" />
-              <div className="font-mono text-[11px] font-semibold">
-                SECRET SCRUBBED LOCALLY:{' '}
-                {moduleData.scrubbed_secrets.map((s) => `${s.identifier} → ${s.placeholder}`).join(' · ')}
+            {/* Selected Proof Map Line Detail */}
+            {selectedMapEntry && (
+              <div className="px-3.5 py-2.5 rounded-lg bg-[#DBEAFE] border-[1.5px] border-[#1E40AF] text-xs font-mono text-[#1E40AF]">
+                <strong>C L{selectedMapEntry.c_lines[0]}–{selectedMapEntry.c_lines[1]} → Py L{selectedMapEntry.py_lines[0]}–{selectedMapEntry.py_lines[1]}</strong>
+                {' · '}
+                {selectedMapEntry.verdict || 'MATCH'} — {selectedMapEntry.note || 'Mapped line pair.'}
               </div>
-            </div>
-          )}
+            )}
 
-          {loading ? (
-            <div className="flex-1 min-h-[380px] flex items-center justify-center gap-2 text-[#57534E] text-sm font-mono bg-[#FAF8F3] rounded-xl border-[1.5px] border-[#1C1917]">
-              <RefreshCw className="w-4 h-4 animate-spin text-[#1D4ED8]" />
-              Verifying module against C oracle...
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 min-h-[390px]">
-              <div className="flex flex-col border-[1.5px] border-[#1C1917] rounded-xl overflow-hidden bg-[#FAF8F3] shadow-tactile">
-                <div className="px-3 py-2 text-[11px] font-mono font-bold text-[#92400E] border-b-[1.5px] border-[#1C1917] bg-[#FEF3C7] flex items-center justify-between">
-                  <span>LEGACY C // SOURCE</span>
-                  <span className="text-[#1C1917]">{moduleData?.module}</span>
-                </div>
-                <div className="flex-1 min-h-[350px]">
-                  <Editor
-                    height="100%"
-                    language="c"
-                    theme="vs"
-                    value={moduleData?.c_code || ''}
-                    onMount={(editor, monaco) => {
-                      cEditorRef.current = editor
-                      cMonacoRef.current = monaco
-                    }}
-                    options={{
-                      readOnly: true,
-                      minimap: { enabled: false },
-                      fontSize: 12,
-                      fontFamily: 'JetBrains Mono, monospace',
-                      scrollBeyondLastLine: false,
-                    }}
+            {/* Behaviour Switch & Human Review Gate */}
+            <div className="p-4 rounded-2xl bg-[#FAF8F3] border border-[#1C1917]/25 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-extrabold text-[#1C1917]">Behaviour &amp; Human Review</span>
+                  <InfoTip
+                    label="About Behaviour & Review"
+                    text="Choose whether to preserve legacy C truncation/rounding quirks or fix intentionally. Editing Python breaks the Ed25519 seal until you Rerun & Re-Seal."
                   />
-                </div>
-              </div>
-
-              <div className="flex flex-col border-[1.5px] border-[#1C1917] rounded-xl overflow-hidden bg-[#FAF8F3] shadow-tactile">
-                <div className="px-3 py-2 text-[11px] font-mono font-bold text-[#1E40AF] border-b-[1.5px] border-[#1C1917] bg-[#DBEAFE] flex items-center justify-between">
-                  <span>PYTHON 3 // GENERATED</span>
-                  <span className="text-[#1E40AF]/80">click line → map C</span>
-                </div>
-                <div className="flex-1 min-h-[350px]">
-                  <Editor
-                    height="100%"
-                    language="python"
-                    theme="vs"
-                    value={moduleData?.python_code || ''}
-                    onMount={(editor) => {
-                      editor.onMouseDown((e) => {
-                        if (e.target?.position?.lineNumber) {
-                          handlePythonCursorClick(e.target.position.lineNumber)
-                        }
-                      })
-                    }}
-                    options={{
-                      readOnly: true,
-                      minimap: { enabled: false },
-                      fontSize: 12,
-                      fontFamily: 'JetBrains Mono, monospace',
-                      scrollBeyondLastLine: false,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 3-Column Comparison: What Normally Happens -> What We Prevented -> Our Correction */}
-          {(() => {
-            const prev = buildPreventionSummary(moduleData)
-            if (!prev) return null
-            return (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
-                <div className="p-3 rounded-xl bg-[#FEE2E2] border-[1.5px] border-[#991B1B] shadow-tactile-sm flex flex-col gap-1.5">
-                  <div className="stamp text-[9px] font-bold text-[#991B1B] border-[#991B1B] bg-[#FAF8F3] px-1.5 py-0.5 rounded self-start whitespace-nowrap">
-                    1. NORMALLY HAPPENS
-                  </div>
-                  <p className="text-[#1C1917] leading-snug">{prev.normal}</p>
-                  <code className="mt-auto font-mono text-[10px] bg-[#FAF8F3] border border-[#991B1B]/40 text-[#991B1B] px-2 py-1 rounded break-words">
-                    - {prev.beforeCode}
-                  </code>
-                </div>
-
-                <div className="p-3 rounded-xl bg-[#FEF3C7] border-[1.5px] border-[#92400E] shadow-tactile-sm flex flex-col gap-1.5">
-                  <div className="stamp text-[9px] font-bold text-[#92400E] border-[#92400E] bg-[#FAF8F3] px-1.5 py-0.5 rounded self-start whitespace-nowrap">
-                    2. WHAT WE PREVENTED
-                  </div>
-                  <p className="text-[#1C1917] leading-snug">{prev.prevented}</p>
-                  <div className="mt-auto font-mono text-[10px] font-bold text-[#92400E]">
-                    Caught BEFORE shipping to prod
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-[#D1FAE5] border-[1.5px] border-[#065F46] shadow-tactile-sm flex flex-col gap-1.5">
-                  <div className="stamp text-[9px] font-bold text-[#065F46] border-[#065F46] bg-[#FAF8F3] px-1.5 py-0.5 rounded self-start whitespace-nowrap">
-                    3. OUR CORRECTION
-                  </div>
-                  <p className="text-[#1C1917] leading-snug">{prev.correction}</p>
-                  <code className="mt-auto font-mono text-[10px] bg-[#FAF8F3] border border-[#065F46]/40 text-[#065F46] px-2 py-1 rounded break-words">
-                    + {prev.afterCode}
-                  </code>
-                </div>
-              </div>
-            )
-          })()}
-
-          {studioMode === 'pro' && moduleData?.counterexample && (
-            <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-xs">
-              <div className="font-bold text-[#92400E] mb-1 flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 text-[#D97706]" />
-                Counterexample Caught & Bounded Auto-Repair
-              </div>
-              <div className="text-[#1C1917] mb-2">{moduleData.counterexample.diagnosis}</div>
-              <div className="font-mono text-[11px] text-[#1C1917] bg-[#EAE4D7] px-2.5 py-1.5 rounded border border-[#1C1917] tabular-nums">
-                inputs={JSON.stringify(moduleData.counterexample.inputs)} · C=
-                <span className="font-bold text-[#92400E]">{moduleData.counterexample.c_output}</span> · Py(P1)=
-                <span className="font-bold text-[#991B1B]">{moduleData.counterexample.python_output_before_repair}</span> → Py(Fixed)=
-                <span className="font-bold text-[#065F46]">{moduleData.counterexample.python_output_after_repair}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Live Pipeline Trace Log (Pro Mode only) */}
-          {studioMode === 'pro' && pipelineLog.length > 0 && (
-            <div className="p-3 rounded-xl bg-[#141413] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-[11px] font-mono">
-              <div className="flex items-center justify-between mb-1.5 text-[10px] text-[#A8A29E] uppercase tracking-widest">
-                <span className="inline-flex items-center gap-1.5">
-                  <Activity className="w-3 h-3 text-[#10B981]" />
-                  Live Pipeline Trace (Under the Hood)
-                </span>
-                <span>{moduleData?.module}</span>
-              </div>
-              <div className="flex flex-col gap-1">
-                {pipelineLog.map((entry, idx) => {
-                  const colorMap = {
-                    amber: 'text-[#F59E0B]',
-                    emerald: 'text-[#10B981]',
-                    plum: 'text-[#A78BFA]',
-                    blueprint: 'text-[#60A5FA]',
-                    signal: 'text-[#F87171]',
-                    neutral: 'text-[#A8A29E]',
-                  }
-                  return (
-                    <div key={idx} className="flex items-start gap-2 leading-snug">
-                      <span className="text-[#78716C] shrink-0">[{entry.time}]</span>
-                      <span className={`font-bold shrink-0 w-24 ${colorMap[entry.tone] || 'text-[#F4F4F5]'}`}>
-                        {entry.stage}
-                      </span>
-                      <span className="text-[#F4F4F5]/90">{entry.detail}</span>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Review Gate + Precise Trust Framing (Pro Mode only) */}
-          {studioMode === 'pro' && activeFn && (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-xs">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="font-extrabold text-[#1C1917]">Human Review Gate</span>
-                  <span className="stamp text-[9px] font-bold px-2 py-0.5 rounded bg-[#DBEAFE] text-[#1E40AF] border-[#1E40AF] whitespace-nowrap">
-                    {currentReviewState.replace('_', ' ')}
+                  <span className="stamp text-[9px] font-bold px-2 py-0.5 rounded bg-[#EAE4D7] text-[#1C1917] border-[#1C1917]/40">
+                    {reviewState.replace('_', ' ')}
                   </span>
                 </div>
-                {requiresHumanAttention && currentReviewState === 'pending_review' && (
-                  <div className="mb-2 text-[11px] font-medium text-[#92400E] bg-[#FEF3C7] border border-[#92400E] px-2 py-1 rounded">
-                    Human review required before approving this function for export.
-                  </div>
-                )}
-                {editingPython && (
-                  <textarea
-                    value={editedPyDraft}
-                    onChange={(e) => setEditedPyDraft(e.target.value)}
-                    rows={5}
-                    className="w-full mb-2 p-2 rounded bg-white border-[1.5px] border-[#1C1917] font-mono text-[11px] text-[#1C1917]"
-                  />
-                )}
-                <div className="flex flex-wrap gap-1.5">
+                <div className="inline-flex p-0.5 rounded-lg bg-[#EAE4D7] border border-[#1C1917]/30 text-[10px] font-bold">
                   <button
-                    onClick={() => handleReviewDecision('accepted')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#D1FAE5] border-[1.5px] border-[#065F46] text-[#065F46] text-[11px] font-bold whitespace-nowrap"
+                    onClick={() => setBehaviourMode('preserve')}
+                    className={`px-2 py-1 rounded whitespace-nowrap ${behaviourMode === 'preserve' ? 'bg-[#FAF8F3] text-[#1C1917]' : 'text-[#57534E]'}`}
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Accept
+                    Preserve legacy quirk
                   </button>
-                  {!editingPython ? (
+                  <button
+                    onClick={() => setBehaviourMode('intentional')}
+                    className={`px-2 py-1 rounded whitespace-nowrap ${behaviourMode === 'intentional' ? 'bg-[#FEF3C7] text-[#92400E]' : 'text-[#57534E]'}`}
+                  >
+                    Fix intentionally
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => handleReviewDecision('accepted')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2E6F4E] text-white text-xs font-bold whitespace-nowrap"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Accept
+                </button>
+                <button
+                  onClick={() => handleReviewDecision('edited')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FAF8F3] border border-[#1C1917]/40 text-[#1C1917] text-xs font-bold whitespace-nowrap"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> Save Edit
+                </button>
+
+                <input
+                  type="text"
+                  value={reviewerNote}
+                  onChange={(e) => setReviewerNote(e.target.value)}
+                  placeholder="Reviewer note for HUMAN-APPROVED DELTA..."
+                  className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-white border border-[#1C1917]/30 text-xs"
+                />
+
+                <button
+                  onClick={handleRerunAndReseal}
+                  disabled={resealLoading || moduleData?.status === 'MANUAL_STUB_REQUIRED'}
+                  title="Re-runs 50-case gcc oracle locally and issues HUMAN-APPROVED DELTA seal (zero Gemini calls)"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1C1917] text-[#FAF8F3] text-xs font-bold whitespace-nowrap disabled:opacity-40"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#2E6F4E]" />
+                  {resealLoading ? 'Re-Sealing...' : 'Rerun & Re-Seal'}
+                </button>
+
+                {/* De-emphasized destructive action with explicit confirmation */}
+                <div className="ml-auto">
+                  {!confirmReject ? (
                     <button
-                      onClick={() => {
-                        setEditedPyDraft(activeFn.python_code || moduleData?.python_code || '')
-                        setEditingPython(true)
-                      }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#DBEAFE] border-[1.5px] border-[#1E40AF] text-[#1E40AF] text-[11px] font-bold whitespace-nowrap"
+                      onClick={() => setConfirmReject(true)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#57534E] hover:text-[#A63A32] hover:bg-[#FEE2E2]/50 text-[11px] font-medium whitespace-nowrap"
                     >
-                      <Pencil className="w-3.5 h-3.5" />
-                      Edit
+                      <XCircle className="w-3.5 h-3.5" /> Reject translation
                     </button>
                   ) : (
-                    <button
-                      onClick={() => handleReviewDecision('edited')}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1D4ED8] border-[1.5px] border-[#1C1917] text-white text-[11px] font-bold whitespace-nowrap"
-                    >
-                      Save Edit
-                    </button>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleReviewDecision('rejected')}
+                        className="px-2.5 py-1 rounded-lg bg-[#A63A32] text-white text-[11px] font-bold whitespace-nowrap"
+                      >
+                        Confirm Reject
+                      </button>
+                      <button
+                        onClick={() => setConfirmReject(false)}
+                        className="px-2 py-1 rounded-lg bg-[#EAE4D7] text-[#1C1917] text-[11px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
                   )}
-                  <button
-                    onClick={() => handleReviewDecision('rejected')}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#991B1B] text-[#991B1B] text-[11px] font-bold whitespace-nowrap"
-                  >
-                    <XCircle className="w-3.5 h-3.5" />
-                    Reject
-                  </button>
                 </div>
-                {reviewMessage && (
-                  <div className="mt-1.5 text-[10px] font-mono text-[#57534E]">{reviewMessage}</div>
-                )}
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-[11px] text-[#57534E]">
-                <div className="font-extrabold text-[#1C1917] mb-1 flex items-center gap-1.5">
-                  <Info className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                  Trust & Proof Boundaries
+              <div className="text-[11px] text-[#57534E]">
+                Re-Seal runs locally via <code className="font-mono">gcc</code> (zero Gemini calls) and records a <code className="font-mono">HUMAN-APPROVED DELTA</code>.
+              </div>
+
+              {toastMsg && (
+                <div className="p-2 rounded-lg bg-[#D1FAE5] text-[#065F46] text-xs font-mono font-bold">
+                  {toastMsg}
                 </div>
-                <p className="leading-relaxed">
-                  Ed25519 proves <strong className="text-[#1C1917]">integrity</strong> of this exact
-                  code, inputs, and test log since verification; correctness evidence comes from
-                  differential coverage, sanitizer checks, and our{' '}
-                  <strong className="text-[#059669]">18/20 mutation kill rate</strong> — not universal
-                  mathematical equivalence.
-                </p>
-              </div>
-            </div>
-          )}
-        </main>
+              )}
 
-        {/* Right Inspector — Warm Sand */}
-        <aside className="lg:col-span-3 border-l-[1.5px] border-[#1C1917] bg-[#EAE4D7] p-3.5 flex flex-col gap-3.5 overflow-y-auto">
-          <MochiCompanion state={mochi.state} captionOverride={mochi.caption} compact />
+              {proofResult && (
+                <div className={`p-2 rounded-lg border font-mono text-[11px] font-bold ${proofResult.valid ? 'bg-[#D1FAE5] border-[#065F46] text-[#065F46]' : 'bg-[#FEE2E2] border-[#991B1B] text-[#991B1B]'}`}>
+                  {proofResult.reason}
+                </div>
+              )}
+            </div>
+          </div>
 
-          {/* Physical Parity & Coverage Gauge */}
-          <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm tabular-nums">
-            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#57534E]">
-              Live Oracle Console
-            </div>
-            <div className="mt-1 flex items-baseline justify-between">
-              <span className="text-3xl font-mono font-extrabold text-[#059669]">
-                {animatedCount}/{moduleData?.total_tests ?? 0}
-              </span>
-              <span className="text-[11px] font-mono text-[#57534E]">
-                {moduleData?.latency_ms ?? 0} ms
-              </span>
-            </div>
-            <div className="mt-2.5">
-              <div className="flex justify-between text-[10px] font-mono text-[#57534E] mb-1">
-                <span>gcov branch cov</span>
-                <span className="font-bold text-[#1C1917]">{moduleData?.gcov_pct ?? 0}%</span>
+          {/* Right Column: Mochi, Money Impact Meter, Judge's Challenge Box, Report (4 cols) */}
+          <aside className="lg:col-span-4 flex flex-col gap-3.5">
+            <MochiCompanion state={mochi.state} captionOverride={mochi.caption} compact />
+
+            {/* Money Impact Meter (1,000 synthetic records) */}
+            {moneyImpact && moneyImpact.total_records > 0 && (
+              <div className="p-4 rounded-2xl bg-[#FAF8F3] border border-[#1C1917]/25 tabular-nums">
+                <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#92400E] flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1">
+                    <IndianRupee className="w-3.5 h-3.5" /> Money Impact Meter ({moneyImpact.total_records.toLocaleString()} records)
+                  </span>
+                  <InfoTip
+                    label="About Money Impact Meter"
+                    text="Executes 1-shot Raw Gemini Python vs. VeriModern Python on 1,000 synthetic payroll records to quantify real rupee (₹) drift prevented."
+                  />
+                </div>
+                <div className="mt-2 flex items-baseline justify-between">
+                  <span className="text-2xl font-mono font-extrabold text-[#A63A32]">
+                    ₹{moneyImpact.total_discrepancy_inr.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-xs font-mono font-bold text-[#57534E]">
+                    {moneyImpact.affected_employees} employees affected
+                  </span>
+                </div>
+                <div className="text-[11px] text-[#57534E] mt-1">
+                  Discrepancy prevented vs. 1-shot Raw Gemini Python.
+                </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-[#EAE4D7] border border-[#1C1917] overflow-hidden">
-                <div
-                  className="h-full bg-[#059669] transition-all duration-500"
-                  style={{ width: `${Math.min(100, moduleData?.gcov_pct ?? 0)}%` }}
+            )}
+
+            {/* Judge's Challenge Box (Steppers + Format Placeholders + Ctrl/Cmd+Enter) */}
+            <div className="p-4 rounded-2xl bg-[#FAF8F3] border border-[#1C1917]/25">
+              <div className="flex items-center justify-between mb-2">
+                <div className="text-xs font-extrabold text-[#1C1917]">Judge&apos;s Challenge Box</div>
+                <InfoTip
+                  label="About Judge Challenge Box"
+                  text="Compiles and executes your custom numbers locally via gcc vs. Python 3 (15s timeout, zero Gemini calls)."
                 />
               </div>
-            </div>
-          </div>
-
-          {/* Judge Custom Input (full form in Pro; 1-click button in Simple) */}
-          <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm">
-            <h3 className="text-xs font-extrabold text-[#1C1917] mb-2">
-              {studioMode === 'simple' ? 'Live Check' : 'Judge Custom Input'}
-            </h3>
-            {activeParams.length === 0 ? (
-              <p className="text-[11px] text-[#57534E]">Quarantined (not runnable).</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {studioMode === 'pro' && activeParams.map((p) => (
-                  <label key={p.name} className="text-[11px] font-mono text-[#57534E] flex flex-col gap-1">
-                    <span>{p.name} ({p.c_type})</span>
-                    <input
-                      type="number"
-                      step={p.c_type === 'double' || p.c_type === 'float' ? '0.01' : '1'}
-                      value={customInputs[p.name] ?? ''}
-                      onChange={(e) => setCustomInputs((prev) => ({ ...prev, [p.name]: e.target.value }))}
-                      className="px-2.5 py-1.5 rounded-lg bg-white border-[1.5px] border-[#1C1917] text-xs font-mono text-[#1C1917]"
-                    />
-                  </label>
-                ))}
-                <button
-                  onClick={handleRunCustom}
-                  disabled={customLoading}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#1D4ED8] hover:bg-[#1E40AF] text-white border-[1.5px] border-[#1C1917] shadow-tactile-sm text-xs font-bold whitespace-nowrap"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {customLoading ? 'Running...' : 'Run C vs Python'}
-                </button>
-              </div>
-            )}
-            {customError && <p className="mt-2 text-[11px] text-[#991B1B] font-semibold">{customError}</p>}
-            {customResult && (
-              customResult.status === 'SANDBOX_ERROR' ? (
-                <div className="mt-2 p-2.5 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#991B1B] text-[10px] font-mono text-[#991B1B]">
-                  <div className="font-bold mb-1">SANDBOX ERROR · {customResult.latency_ms} ms</div>
-                  <div className="break-words max-h-24 overflow-y-auto">{customResult.error}</div>
-                </div>
+              {activeParams.length === 0 ? (
+                <p className="text-[11px] text-[#57534E]">Quarantined — not runnable.</p>
               ) : (
-                <div className="mt-2 p-2.5 rounded-lg bg-[#EAE4D7] border-[1.5px] border-[#1C1917] text-[11px] font-mono tabular-nums">
-                  <div className="text-[#92400E] font-semibold">C : {customResult.c_output}</div>
-                  <div className="text-[#1E40AF] font-semibold">Py: {customResult.python_output}</div>
-                  <div className={`mt-1 font-extrabold ${customResult.matched ? 'text-[#065F46]' : 'text-[#991B1B]'}`}>
-                    {customResult.matched ? 'MATCH' : 'MISMATCH'} · {customResult.latency_ms} ms
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {activeParams.map((p) => {
+                      const step = p.c_type === 'double' || p.c_type === 'float' ? 100 : 1
+                      return (
+                        <label key={p.name} className="text-[10px] font-mono text-[#57534E] flex flex-col gap-1">
+                          <span>{p.name} ({p.c_type})</span>
+                          <div className="flex items-center rounded-lg border border-[#1C1917]/40 bg-white overflow-hidden">
+                            <button
+                              type="button"
+                              aria-label={`Decrease ${p.name}`}
+                              onClick={() => setCustomInputs((prev) => ({ ...prev, [p.name]: Number(prev[p.name] || 0) - step }))}
+                              className="px-2 py-1.5 bg-[#EAE4D7] hover:bg-[#F3EFE6] text-[#1C1917]"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <input
+                              type="number"
+                              placeholder={`e.g. ${p.name === 'adj' ? '-7' : '35000'} (${p.c_type})`}
+                              value={customInputs[p.name] ?? ''}
+                              onChange={(e) => setCustomInputs((prev) => ({ ...prev, [p.name]: e.target.value }))}
+                              className="w-full min-w-0 px-2 py-1.5 text-center text-xs font-mono text-[#1C1917] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              aria-label={`Increase ${p.name}`}
+                              onClick={() => setCustomInputs((prev) => ({ ...prev, [p.name]: Number(prev[p.name] || 0) + step }))}
+                              className="px-2 py-1.5 bg-[#EAE4D7] hover:bg-[#F3EFE6] text-[#1C1917]"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </label>
+                      )
+                    })}
                   </div>
-                </div>
-              )
-            )}
-          </div>
-
-          {/* Differential Test Case Inspector (Pro Mode only) */}
-          {studioMode === 'pro' && (() => {
-            const cases = buildSampleCases(moduleData)
-            if (cases.length === 0) return null
-            const filtered = cases.filter((c) => {
-              if (testFilter === 'repaired') return c.repaired
-              if (testFilter === 'boundary') return c.tag === 'boundary'
-              return true
-            })
-            return (
-              <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <h3 className="text-xs font-extrabold text-[#1C1917] flex items-center gap-1 whitespace-nowrap">
-                    <ListChecks className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                    Test Cases
-                  </h3>
-                  <div className="flex gap-1">
-                    {[['all', 'All'], ['repaired', 'Fixed'], ['boundary', 'Edge']].map(([id, label]) => (
-                      <button
-                        key={id}
-                        onClick={() => setTestFilter(id)}
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border whitespace-nowrap ${
-                          testFilter === id
-                            ? 'bg-[#DBEAFE] border-[#1E40AF] text-[#1E40AF]'
-                            : 'bg-[#EAE4D7] border-[#1C1917]/40 text-[#57534E]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto">
-                  {filtered.map((c) => (
-                    <div key={c.id} className="p-2 rounded bg-[#EAE4D7] border border-[#1C1917] text-[10px] font-mono flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-bold text-[#1C1917] truncate">
-                          {Object.entries(c.inputs).map(([k, v]) => `${k}=${v}`).join(', ')}
-                        </div>
-                        <div className="text-[#57534E]">
-                          C:{c.c_out} · Py:{c.py_out}{' '}
-                          {c.repaired && <span className="text-[#92400E] font-bold">(FIXED)</span>}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setCustomInputs({ ...c.inputs })}
-                        className="px-2 py-1 rounded bg-[#FAF8F3] border border-[#1C1917] text-[#1D4ED8] font-bold whitespace-nowrap shrink-0"
-                      >
-                        Load
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          })()}
-
-          {/* Ed25519 Verification Proof */}
-          <div className="p-3.5 rounded-xl bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm">
-            <h3 className="text-xs font-extrabold text-[#1C1917] mb-2 whitespace-nowrap">
-              Ed25519 Verification Proof
-            </h3>
-            <div className="flex flex-col gap-2">
-              {studioMode === 'pro' && (
-              <button
-                onClick={handleExportDossier}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#EAE4D7] hover:bg-[#DBEAFE] text-xs font-bold text-[#1C1917] border-[1.5px] border-[#1C1917] whitespace-nowrap transition"
-              >
-                <FileDown className="w-3.5 h-3.5 text-[#1D4ED8]" />
-                Export Dossier (.md)
-              </button>
-              )}
-              {moduleData?.manifest ? (
-                <>
-                  {studioMode === 'pro' && (
                   <button
-                    onClick={handleDownloadManifest}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#FAF8F3] hover:bg-[#EAE4D7] text-xs font-bold text-[#1C1917] border-[1.5px] border-[#1C1917] whitespace-nowrap transition"
+                    onClick={handleRunCustom}
+                    disabled={customLoading}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#2E6F4E] hover:bg-[#24593E] text-white border border-[#1C1917] text-xs font-bold"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    Download Manifest
+                    <Play className="w-3.5 h-3.5" />
+                    <span>{customLoading ? 'Running...' : 'Run C vs Python'}</span>
+                    <kbd className="hidden sm:inline ml-1 px-1 py-0.2 rounded bg-white/15 text-[9px] font-mono">⌘/Ctrl+↵</kbd>
                   </button>
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={() => handleVerifyProof(false)}
-                      disabled={proofLoading}
-                      className="px-2 py-1.5 rounded-lg bg-[#D1FAE5] border-[1.5px] border-[#065F46] text-[#065F46] text-[11px] font-bold whitespace-nowrap"
-                    >
-                      Verify Proof
-                    </button>
-                    <button
-                      onClick={() => handleVerifyProof(true)}
-                      disabled={proofLoading}
-                      className="px-2 py-1.5 rounded-lg bg-[#FEE2E2] border-[1.5px] border-[#991B1B] text-[#991B1B] text-[11px] font-bold whitespace-nowrap"
-                    >
-                      1-Byte Tamper
-                    </button>
+                  <div className="text-[10px] text-[#57534E]">
+                    Runs compiled C vs. Python locally (zero Gemini calls).
                   </div>
-                  {proofResult && (
-                    <div
-                      className={`p-2.5 rounded-lg border-[1.5px] text-[11px] font-mono font-bold ${
-                        proofResult.valid
-                          ? 'bg-[#D1FAE5] border-[#065F46] text-[#065F46]'
-                          : 'bg-[#FEE2E2] border-[#991B1B] text-[#991B1B]'
-                      }`}
-                    >
-                      {proofResult.reason}
+                </div>
+              )}
+              {customError && <p className="mt-2 text-[11px] text-[#991B1B] font-semibold">{customError}</p>}
+              {customResult && (
+                customResult.status === 'SANDBOX_ERROR' ? (
+                  <div className="mt-2 p-2 rounded bg-[#FEE2E2] border border-[#991B1B] text-[10px] font-mono text-[#991B1B]">
+                    {customResult.error}
+                  </div>
+                ) : (
+                  <div className="mt-2 p-2.5 rounded bg-[#EAE4D7] border border-[#1C1917] text-[11px] font-mono tabular-nums">
+                    <div className="text-[#92400E] font-bold">C : {customResult.c_output}</div>
+                    <div className="text-[#1E40AF] font-bold">Py: {customResult.python_output}</div>
+                    <div className={customResult.matched ? 'text-[#065F46] font-extrabold' : 'text-[#991B1B] font-extrabold'}>
+                      {customResult.matched ? 'MATCH' : 'MISMATCH'} · {customResult.latency_ms} ms
                     </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-[11px] text-[#57534E]">
-                  No manifest emitted (module quarantined or awaiting verification).
-                </p>
+                  </div>
+                )
               )}
             </div>
-          </div>
-        </aside>
-      </div>
 
-      <DevWorkflowDrawer open={showDevDrawer} onClose={() => setShowDevDrawer(false)} />
-      <BaselineMetricsDrawer open={showBaselineDrawer} onClose={() => setShowBaselineDrawer(false)} />
-      <PricingModal open={showPricingModal} onClose={() => setShowPricingModal(false)} />
+            {/* Plain-English Change & Trust Report */}
+            <button
+              onClick={handleOpenChangeReport}
+              disabled={!moduleData}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#EAE4D7] hover:bg-[#FAF8F3] border-[1.5px] border-[#1C1917] shadow-tactile-sm text-xs font-bold text-[#1C1917]"
+            >
+              <FileDown className="w-4 h-4 text-[#1D4ED8]" />
+              Plain-English Change &amp; Trust Report
+            </button>
+          </aside>
+        </div>
 
-      {/* Floating 3-Min Guided Prototype Flow Bar (Pro Mode only — Simple Mode has inline bar) */}
-      {studioMode === 'pro' && demoStepIdx >= 0 && (
-        <div className="fixed bottom-4 left-4 z-50 w-[440px] max-w-[92vw] rounded-xl bg-[#FAF8F3] border-2 border-[#1C1917] shadow-tactile-lg overflow-hidden">
-          <div className="px-3.5 py-2 bg-[#1C1917] text-[#FAF8F3] flex items-center justify-between text-[11px] font-mono">
-            <span className="font-bold flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
-              3-MIN DEMO FLOW · {demoStepIdx + 1}/{DEMO_FLOW_STEPS.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <span className="text-[#A8A29E]">{DEMO_FLOW_STEPS[demoStepIdx].duration}</span>
-              <button onClick={() => runDemoStep(-1)} className="hover:text-white">
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-          <div className="p-3">
-            <div className="text-xs font-extrabold text-[#1C1917]">
-              {DEMO_FLOW_STEPS[demoStepIdx].title}
-            </div>
-            <p className="mt-1 text-[11px] text-[#57534E] leading-relaxed">
-              {DEMO_FLOW_STEPS[demoStepIdx].say}
-            </p>
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <div className="flex gap-1.5">
+        {/* DEV MODE ONLY: Full Technical Inspector Deck */}
+        {studioMode === 'dev' && (
+          <DevInspectorPanel
+            moduleData={moduleData}
+            sealBroken={sealBroken}
+            proofResult={proofResult}
+            deltaHistory={deltaHistory}
+            onVerifyProof={() => handleVerifyProof(false)}
+            onTamperTest={() => handleVerifyProof(true)}
+            onSimulate429={handleSimulate429}
+            sim429Loading={sim429Loading}
+            sim429Result={sim429Result}
+          />
+        )}
+      </main>
+
+      {/* Change & Trust Report Modal (Markdown download + Printable PDF) */}
+      {reportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#FAF8F3] border-2 border-[#1C1917] shadow-tactile-lg overflow-hidden">
+            <div className="px-5 py-3 bg-[#EAE4D7] border-b-[1.5px] border-[#1C1917] flex items-center justify-between gap-2">
+              <strong className="text-sm text-[#1C1917]">Plain-English Change &amp; Trust Report</strong>
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => runDemoStep(Math.max(0, demoStepIdx - 1))}
-                  disabled={demoStepIdx === 0}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#EAE4D7] border border-[#1C1917] text-[11px] font-bold disabled:opacity-40"
+                  onClick={() => {
+                    const blob = new Blob([reportModal.markdown], { type: 'text/markdown' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = reportModal.filename_md
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }}
+                  className="px-2.5 py-1 rounded bg-[#1D4ED8] text-white text-xs font-bold"
                 >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                  Back
+                  Download .md
                 </button>
                 <button
-                  onClick={() => runDemoStep(demoStepIdx + 1)}
-                  disabled={demoStepIdx === DEMO_FLOW_STEPS.length - 1}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#1D4ED8] text-white border border-[#1C1917] text-[11px] font-bold disabled:opacity-40"
+                  onClick={() => {
+                    const w = window.open('', '_blank')
+                    if (w) {
+                      w.document.write(reportModal.html)
+                      w.document.close()
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#1C1917] text-[#FAF8F3] text-xs font-bold"
                 >
-                  Next
-                  <ChevronRight className="w-3.5 h-3.5" />
+                  <Printer className="w-3.5 h-3.5" /> Print / PDF
+                </button>
+                <button onClick={() => setReportModal(null)} className="p-1 rounded border border-[#1C1917]">
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-              <button
-                onClick={() => setDemoAutoPlay((v) => !v)}
-                className={`px-2.5 py-1 rounded border border-[#1C1917] text-[10px] font-mono font-bold whitespace-nowrap ${
-                  demoAutoPlay ? 'bg-[#FEE2E2] text-[#991B1B]' : 'bg-[#D1FAE5] text-[#065F46]'
-                }`}
-              >
-                {demoAutoPlay ? 'PAUSE AUTO' : 'AUTO-PLAY'}
-              </button>
             </div>
+            <pre className="flex-1 overflow-auto p-5 text-xs font-mono leading-relaxed whitespace-pre-wrap text-[#1C1917]">
+              {reportModal.markdown}
+            </pre>
           </div>
         </div>
       )}
+      <GitHubRepoModal
+        open={showRepoModal}
+        onClose={() => setShowRepoModal(false)}
+        studioMode={studioMode}
+        onInspectRepoFile={(f) => {
+          const fname = f.path
+          setUploadedSamples((prev) => ({ ...prev, [fname]: f.c_code }))
+          setSelectedSample(fname)
+          setError('')
+          setProofResult(null)
+          setSealBroken(false)
+          setReviewerNote('')
+          setModuleData({
+            source: 'github_repo_import',
+            module: fname,
+            status: f.status,
+            c_code: f.c_code,
+            original_c_code: f.c_code,
+            python_code: f.python_code,
+            scrubbed_secrets: f.scrubbed_secrets || [],
+            line_map: [],
+            pass_count: f.pass_count || 0,
+            total_tests: f.total_tests || 0,
+            gcov_pct: f.gcov_pct || 0,
+            repair_attempts: 0,
+            functions: [{ name: fname, status: f.status, parameters: [] }],
+            manifest: null,
+            verdict_counts:
+              f.status === 'MANUAL_STUB_REQUIRED'
+                ? { MATCH: 0, MISMATCH: 0, NO_RELIABLE_ANSWER: 0, NOT_TESTED: 1 }
+                : { MATCH: 0, MISMATCH: 0, NO_RELIABLE_ANSWER: 0, NOT_TESTED: 1 },
+          })
+          setPythonDraft(f.python_code || '')
+        }}
+      />
     </div>
   )
 }

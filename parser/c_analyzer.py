@@ -195,6 +195,7 @@ def scrub_secrets(c_code: str) -> tuple[str, list[ScrubbedSecret]]:
     Locally redact sensitive string constants/tokens before sending C code to Gemini.
     Preserves line numbers and NEVER mutates the caller's original C source string.
     """
+    c_code = c_code.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     scrubbed_lines: list[str] = []
     findings: list[ScrubbedSecret] = []
     counter = 1
@@ -511,12 +512,14 @@ int main(void) {{
 def analyze_c_module(c_code: str, module_name: str = "module.c") -> ModuleAnalysis:
     """
     Parse a C source module with tree-sitter-c:
+      - Strips UTF-8 BOM and normalizes CRLF -> LF so line numbers stay exact.
       - Scrubs dummy secrets in a separate copy (preserving original_c_code untouched).
       - Splits functions with 1-based [start_line, end_line] ranges.
       - Runs the upfront side-effect security gate.
       - Extracts input contracts matching contracts/input_contract.schema.json.
       - Generates scalar harness.c for pure, scalar-signature functions.
     """
+    c_code = c_code.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     scrubbed_code, scrubbed_secrets = scrub_secrets(c_code)
     source_bytes = c_code.encode("utf-8")
     scrubbed_lines = scrubbed_code.splitlines()

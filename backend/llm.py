@@ -92,14 +92,18 @@ def _is_rate_limit_or_transient(exc: Exception) -> tuple[bool, bool]:
 
 
 def _call_gemini_with_backoff(
-    client: genai.Client,
+    client: Any,
     model: str,
     prompt: str,
     temperature: float,
+    simulate_429: bool = False,
 ) -> Any:
     last_exc: Exception | None = None
+    backoff_base = 0.05 if simulate_429 else BASE_BACKOFF_SECONDS
     for attempt in range(MAX_TRANSIENT_RETRIES + 1):
         try:
+            if simulate_429:
+                raise RuntimeError("429 RESOURCE_EXHAUSTED: Simulated Gemini HTTP 429 rate limit")
             return client.models.generate_content(
                 model=model,
                 contents=prompt,
@@ -114,8 +118,8 @@ def _call_gemini_with_backoff(
             if not retryable or attempt >= MAX_TRANSIENT_RETRIES:
                 if is_rate_limit:
                     raise GeminiAPIError(
-                        "Gemini API rate limit (HTTP 429) reached after bounded backoff retries. "
-                        "Wait a moment and retry, or switch to Fixture Mode.",
+                        f"Gemini API rate limit (HTTP 429) reached after {MAX_TRANSIENT_RETRIES} bounded exponential backoff retries. "
+                        "Wait a moment and retry, or switch to Demo Replay.",
                         status_code=429,
                         error_type="rate_limit_429",
                     ) from exc
@@ -124,7 +128,7 @@ def _call_gemini_with_backoff(
                     status_code=503 if retryable else 502,
                     error_type="transient_failure" if retryable else "gemini_error",
                 ) from exc
-            time.sleep(BASE_BACKOFF_SECONDS * (2 ** attempt))
+            time.sleep(backoff_base * (2 ** attempt))
 
     raise GeminiAPIError(f"Gemini API call failed: {last_exc}", status_code=503, error_type="transient_failure")
 

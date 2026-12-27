@@ -2,6 +2,123 @@
   "schema_version": "1.0",
   "mode": "regression_fixture",
   "modules": {
+    "tax_payroll.c": {
+      "module": "tax_payroll.c",
+      "status": "VERIFIED_AFTER_REPAIR",
+      "c_code": "/*\n * Legacy Payroll Tax Core (v1.0) — Primary VeriModern Demo Module\n * Demonstrates:\n *   - Pre-AI local secret scrubbing (DUMMY_API_KEY -> __REDACTED_SECRET_1__)\n *   - Negative integer division trap (adj = -7: C -2 vs Python // -3)\n *   - Preserved business boundaries (monthly = 25000 -> taxable <= 0 -> 0)\n *   - Signed 32-bit overflow UB (monthly = 200000000 -> NO RELIABLE ANSWER)\n */\n#include <stdio.h>\n\n#define DUMMY_API_KEY \"__REDACTED_SECRET_1__\"\n\nint tax(int monthly, int adj) {\n    int taxable = monthly * 12 - 300000;\n    if (taxable <= 0) {\n        return 0;\n    }\n    int base = taxable / 10;\n    int bonus = (adj / 3) * 100;\n    int total = base + bonus;\n    return total < 0 ? 0 : total;\n}",
+      "raw_python_code": "def tax(monthly: int, adj: int) -> int:\n    taxable = monthly * 12 - 300000\n    if taxable <= 0:\n        return 0\n    base = taxable // 10\n    bonus = (adj // 3) * 100\n    total = base + bonus\n    return 0 if total < 0 else total\n",
+      "python_code": "def tax(monthly: int, adj: int) -> int:\n    taxable = monthly * 12 - 300000\n    if taxable <= 0:\n        return 0\n    base = int(taxable / 10)\n    bonus = int(adj / 3) * 100\n    total = base + bonus\n    return 0 if total < 0 else total\n",
+      "scrubbed_secrets": [
+        {
+          "identifier": "DUMMY_API_KEY",
+          "placeholder": "__REDACTED_SECRET_1__",
+          "line": 11,
+          "reason": "Matched API key constant pattern"
+        }
+      ],
+      "line_map": [
+        { "py_lines": [1, 2], "c_lines": [13, 14], "verdict": "NO RELIABLE ANSWER", "note": "Signed 32-bit overflow UB when monthly = 200000000 (200000000 * 12 > INT32_MAX)." },
+        { "py_lines": [3, 4], "c_lines": [15, 17], "verdict": "MATCH", "note": "Boundary preserved: monthly = 25000 -> taxable = 0 -> returns 0." },
+        { "py_lines": [5, 5], "c_lines": [18, 18], "verdict": "MATCH", "note": "Positive taxable division matches across all tested inputs." },
+        { "py_lines": [6, 6], "c_lines": [19, 19], "verdict": "MISMATCH", "note": "Repaired negative division trap: adj = -7 gave C=-200 vs raw Python //=-300." },
+        { "py_lines": [7, 8], "c_lines": [20, 22], "verdict": "MATCH", "note": "Clamp to >= 0 matches C ternary across tested inputs." }
+      ],
+      "verdict_counts": {
+        "MATCH": 48,
+        "MISMATCH": 1,
+        "NO_RELIABLE_ANSWER": 1,
+        "NOT_TESTED": 0
+      },
+      "ub_findings": [
+        {
+          "type": "UBSan signed-integer-overflow",
+          "input": { "monthly": 200000000, "adj": 0 },
+          "c_line": 14,
+          "message": "signed integer overflow: 200000000 * 12 cannot be represented in type 'int' (INT32_MAX = 2147483647)."
+        }
+      ],
+      "boundary_hints": [25000, 300000, -7, 0, 200000000],
+      "pass_count": 49,
+      "total_tests": 50,
+      "gcov_pct": 100.0,
+      "latency_ms": 840,
+      "repair_attempts": 1,
+      "counterexample": {
+        "attempt_failed": 0,
+        "retry_label": "Try 1/3",
+        "classification": "AUTO-VERIFIED",
+        "c_lines": [19, 19],
+        "py_lines": [6, 6],
+        "inputs": { "monthly": 35000, "adj": -7 },
+        "c_output": "11800",
+        "python_output_before_repair": "11700",
+        "python_output_after_repair": "11800",
+        "before_code": "bonus = (adj // 3) * 100",
+        "after_code": "bonus = int(adj / 3) * 100",
+        "diagnosis": "Raw Python floor division (adj // 3) gave -3 for adj=-7 (-300 bonus) instead of C truncating division toward zero (-2, -200 bonus), underpaying ₹100 per affected employee."
+      },
+      "functions": [
+        {
+          "name": "tax",
+          "status": "Auto-Fixed",
+          "c_line_range": [13, 22],
+          "parameters": [
+            { "name": "monthly", "c_type": "int" },
+            { "name": "adj", "c_type": "int" }
+          ],
+          "side_effects": [],
+          "pass_count": 49,
+          "total_tests": 50,
+          "gcov_pct": 100.0,
+          "latency_ms": 840,
+          "repair_attempts": 1,
+          "c_code": "int tax(int monthly, int adj) {\n    int taxable = monthly * 12 - 300000;\n    if (taxable <= 0) {\n        return 0;\n    }\n    int base = taxable / 10;\n    int bonus = (adj / 3) * 100;\n    int total = base + bonus;\n    return total < 0 ? 0 : total;\n}",
+          "raw_python_code": "def tax(monthly: int, adj: int) -> int:\n    taxable = monthly * 12 - 300000\n    if taxable <= 0:\n        return 0\n    base = taxable // 10\n    bonus = (adj // 3) * 100\n    total = base + bonus\n    return 0 if total < 0 else total\n",
+          "python_code": "def tax(monthly: int, adj: int) -> int:\n    taxable = monthly * 12 - 300000\n    if taxable <= 0:\n        return 0\n    base = int(taxable / 10)\n    bonus = int(adj / 3) * 100\n    total = base + bonus\n    return 0 if total < 0 else total\n",
+          "line_map": [
+            { "py_lines": [1, 2], "c_lines": [13, 14], "verdict": "NO RELIABLE ANSWER", "note": "Signed 32-bit overflow UB when monthly = 200000000." },
+            { "py_lines": [3, 4], "c_lines": [15, 17], "verdict": "MATCH", "note": "Boundary preserved: monthly = 25000 -> taxable = 0 -> returns 0." },
+            { "py_lines": [5, 5], "c_lines": [18, 18], "verdict": "MATCH", "note": "Positive taxable division matches." },
+            { "py_lines": [6, 6], "c_lines": [19, 19], "verdict": "MISMATCH", "note": "Repaired adj = -7 negative division trap." },
+            { "py_lines": [7, 8], "c_lines": [20, 22], "verdict": "MATCH", "note": "Clamp to >= 0 matches." }
+          ],
+          "counterexample": {
+            "attempt_failed": 0,
+            "retry_label": "Try 1/3",
+            "classification": "AUTO-VERIFIED",
+            "c_lines": [19, 19],
+            "py_lines": [6, 6],
+            "inputs": { "monthly": 35000, "adj": -7 },
+            "c_output": "11800",
+            "python_output_before_repair": "11700",
+            "python_output_after_repair": "11800",
+            "before_code": "bonus = (adj // 3) * 100",
+            "after_code": "bonus = int(adj / 3) * 100",
+            "diagnosis": "Raw Python floor division (adj // 3) gave -3 for adj=-7 (-300 bonus) instead of C truncating division toward zero (-2, -200 bonus), underpaying ₹100 per affected employee."
+          }
+        }
+      ],
+      "manifest": {
+        "manifest_version": "1.0",
+        "module": "tax_payroll.c",
+        "verification_mode": "Differential Verification (50 Contract-Guided Cases + UBSan Check)",
+        "status": "VERIFIED_AFTER_REPAIR",
+        "repair_attempts_used": 1,
+        "end_to_end_latency_ms": 840,
+        "gcov_c_branch_coverage_pct": 100.0,
+        "artifacts_sha256": {
+          "original_c_source": "",
+          "verified_python3": "",
+          "test_vectors_json": "",
+          "gcov_summary": ""
+        },
+        "signature": {
+          "algorithm": "Ed25519",
+          "trusted_key_id": "strawhats-round2-pinned-ed25519",
+          "signature_b64": ""
+        }
+      }
+    },
     "payroll_tax.c": {
       "module": "payroll_tax.c",
       "status": "VERIFIED_AFTER_REPAIR",

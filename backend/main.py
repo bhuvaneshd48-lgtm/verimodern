@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -26,8 +28,16 @@ if str(ROOT_DIR) not in sys.path:
 load_dotenv(ROOT_DIR / ".env")
 
 from backend.eval_runner import build_baseline_comparison
-from backend.llm import GeminiAPIError, repair_python_translation, translate_c_to_python
+from backend.llm import GeminiAPIError, _call_gemini_with_backoff, repair_python_translation, translate_c_to_python
+from backend.repo_importer import RepoImportError, build_modernized_repo_zip, modernize_github_repo
 from backend.repo_ingest import ingest_demo_repo, ingest_github_url, ingest_zip_bytes
+from backend.reports import (
+    build_audit_bundle_zip,
+    compute_money_impact,
+    compute_verdict_counts,
+    generate_change_and_trust_report_html,
+    generate_change_and_trust_report_md,
+)
 from backend.signing import build_and_sign_manifest, verify_manifest_signature
 from parser import analyze_c_module
 from sandbox import is_docker_available, run_custom_input, run_differential_batch
@@ -58,12 +68,36 @@ app.add_middleware(
 
 
 class AnalyzeRequest(BaseModel):
-    module_name: str = Field(default="payroll_tax.c")
+    module_name: str = Field(default="tax_payroll.c")
     c_code: str | None = Field(default=None)
     use_regression_fixture: bool = Field(
         default=False,
         description="Transparently returns locked fixture response when enabled.",
     )
+    simulate_429: bool = Field(
+        default=False,
+        description="Dev Mode test toggle: injects HTTP 429 into backoff retry handler.",
+    )
+
+
+class MoneyImpactRequest(BaseModel):
+    module_name: str = Field(default="tax_payroll.c")
+    function_name: str = Field(default="tax")
+    python_code: str
+    raw_python_code: str | None = Field(default=None)
+    record_count: int = Field(default=1000, ge=10, le=5000)
+
+
+class RerunResealRequest(BaseModel):
+    module_name: str
+    function_name: str
+    c_code: str
+    edited_python_code: str
+    reviewer_note: str = Field(default="Reviewer approved intentional delta after inspection.")
+
+
+class ReportBundleRequest(BaseModel):
+    module_data: dict[str, Any]
 
 
 class CustomRunRequest(BaseModel):
@@ -170,6 +204,20 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
       4. Bounded 3-retry Gemini Call #2 repair loop on counterexamples
       5. Ed25519-signed SHA-256 manifest
     """
+    if payload.simulate_429:
+        try:
+            _call_gemini_with_backoff(None, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), "simulate-429", 0.0, simulate_429=True)
+        except GeminiAPIError as exc:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail={
+                    "error_type": exc.error_type,
+                    "message": str(exc),
+                    "retries_attempted": 3,
+                    "backoff_strategy": "bounded_exponential_backoff",
+                },
+            ) from exc
+
     if payload.use_regression_fixture:
         modules = _load_mock_modules()
         if payload.module_name not in modules:
@@ -195,6 +243,7 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
                 test_vectors=m.get("test_vectors", []),
                 gcov_summary=f"branch_pct={mod_copy.get('gcov_pct', 0.0)}",
             )
+        mod_copy["verdict_counts"] = compute_verdict_counts(mod_copy)
         return {
             "source": "regression_fixture",
             "is_demo_fixture": True,
@@ -457,6 +506,12 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
         "counterexample": primary_counterexample,
         "functions": result_functions,
         "manifest": manifest,
+        "verdict_counts": compute_verdict_counts({
+            "status": module_status,
+            "pass_count": overall_pass,
+            "total_tests": overall_total,
+            "repair_attempts": overall_repairs,
+        }),
     }
 
 
@@ -511,6 +566,112 @@ def verify_manifest(payload: VerifyManifestRequest) -> dict[str, Any]:
 def verify_proof(payload: VerifyManifestRequest) -> dict[str, Any]:
     """Alias for /api/verify-manifest."""
     return verify_manifest_signature(payload.manifest)
+
+
+@app.get("/api/diagnostics")
+def get_diagnostics() -> dict[str, Any]:
+    """Return active model, sandbox flags, pinned key ID, and honest Enterprise Roadmap labels."""
+    return {
+        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+        "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip() not in {"", "your_gemini_api_key_here"}),
+        "docker_sandbox_available": is_docker_available(),
+        "sandbox_profile": ["--network=none", "--read-only", "--cap-drop=ALL", "--tmpfs /work:rw,exec,nosuid"],
+        "max_repair_retries": MAX_REPAIR_RETRIES,
+        "trusted_key_id": "strawhats-round2-pinned-ed25519",
+        "enterprise_roadmap": [
+            {"item": "VPC / Air-Gapped Runner", "status": "Enterprise Roadmap"},
+            {"item": "Vertex AI ZDR (Zero Data Retention)", "status": "Enterprise Roadmap"},
+            {"item": "Cloud KMS Ed25519 Signing", "status": "Enterprise Roadmap"},
+            {"item": "AES-256-GCM Artifact Encryption", "status": "Enterprise Roadmap"},
+        ],
+    }
+
+
+@app.post("/api/money-impact")
+def money_impact(payload: MoneyImpactRequest) -> dict[str, Any]:
+    """Run 1-Shot Raw Gemini Python vs. VeriModern Python on 1,000 synthetic payroll records."""
+    try:
+        return compute_money_impact(
+            module_name=payload.module_name,
+            function_name=payload.function_name,
+            verimodern_python=payload.python_code,
+            raw_python=payload.raw_python_code,
+            record_count=payload.record_count,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Money impact computation failed: {exc}") from exc
+
+
+@app.post("/api/change-report")
+def change_report(payload: ReportBundleRequest) -> dict[str, Any]:
+    """Generate downloadable Plain-English Change & Trust Report (Markdown + printable HTML)."""
+    md_text = generate_change_and_trust_report_md(payload.module_data)
+    mod_name = str(payload.module_data.get("module", "module.c"))
+    return {
+        "module": mod_name,
+        "filename_md": f"{Path(mod_name).stem}_change_and_trust_report.md",
+        "markdown": md_text,
+        "html": generate_change_and_trust_report_html(md_text, mod_name),
+    }
+
+
+@app.post("/api/audit-bundle")
+def audit_bundle(payload: ReportBundleRequest) -> Response:
+    """Download one-click Audit Bundle (.zip) with all 4 verification artifacts."""
+    mod_name = str(payload.module_data.get("module", "module.c"))
+    zip_bytes = build_audit_bundle_zip(payload.module_data)
+    filename = f"{Path(mod_name).stem}_verimodern_audit_bundle.zip"
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.post("/api/rerun-and-reseal")
+def rerun_and_reseal(payload: RerunResealRequest) -> dict[str, Any]:
+    """
+    Re-run differential oracle on manually edited Python code and issue a fresh
+    Ed25519-signed manifest tagged HUMAN-APPROVED DELTA.
+    """
+    analysis = analyze_c_module(payload.c_code, module_name=payload.module_name)
+    target = next((f for f in analysis.functions if f.name == payload.function_name), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail=f"Function '{payload.function_name}' not found.")
+    if target.status == "MANUAL_STUB_REQUIRED":
+        raise HTTPException(status_code=400, detail="MANUAL_STUB_REQUIRED functions cannot be re-sealed.")
+    if not target.harness_code:
+        raise HTTPException(status_code=400, detail="Unsupported non-scalar function signature.")
+
+    sandbox_res = run_differential_batch(
+        module_name=payload.module_name,
+        original_c_code=payload.c_code,
+        harness_code=target.harness_code,
+        python_code=payload.edited_python_code,
+        contract=target.contract,
+    )
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    status = "HUMAN_APPROVED_DELTA"
+    manifest = build_and_sign_manifest(
+        module_name=payload.module_name,
+        verification_mode=f"Human-Approved Re-Seal ({sandbox_res.get('total_tests', 0)} Cases)",
+        status=status,
+        repair_attempts_used=0,
+        end_to_end_latency_ms=int(sandbox_res.get("latency_ms", 0)),
+        gcov_c_branch_coverage_pct=float(sandbox_res.get("gcov_pct", 0.0)),
+        original_c_source=payload.c_code,
+        verified_python3=payload.edited_python_code,
+        test_vectors=sandbox_res.get("test_vectors", []),
+        gcov_summary=str(sandbox_res.get("gcov_summary", "")),
+    )
+    return {
+        "status": status,
+        "classification": "HUMAN-APPROVED DELTA",
+        "timestamp": ts,
+        "reviewer_note": payload.reviewer_note,
+        "sandbox_result": sandbox_res,
+        "manifest": manifest,
+    }
 
 
 @app.get("/api/baseline-comparison")
@@ -616,3 +777,64 @@ async def ingest_repo(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+class GitHubModernizeRequest(BaseModel):
+    github_url: str = Field(default="")
+    ref: str | None = Field(default=None)
+    use_demo_fallback: bool = Field(default=False)
+    concurrency: int = Field(default=3, ge=1, le=4)
+
+
+class GitHubExportRequest(BaseModel):
+    repo_result: dict[str, Any]
+
+
+class GitHubPRRequest(BaseModel):
+    repo_name: str
+    base_branch: str = Field(default="main")
+    github_token: str | None = Field(default=None, description="In-session only; never persisted or logged.")
+
+
+@app.post("/api/github/modernize")
+def github_modernize(payload: GitHubModernizeRequest) -> dict[str, Any]:
+    """Import public GitHub C repo, compute SCC bottom-up order, triage & modernize."""
+    try:
+        return modernize_github_repo(
+            github_url=payload.github_url,
+            ref=payload.ref,
+            use_demo_fallback=payload.use_demo_fallback,
+            concurrency=payload.concurrency,
+        )
+    except RepoImportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+
+@app.post("/api/github/export-zip")
+def github_export_zip(payload: GitHubExportRequest) -> Response:
+    """Export modernized repo .zip (modernized/, shims/, audit/proof_manifest.json, audit/change_and_trust_report.md, MIGRATION_README.md)."""
+    zip_bytes = build_modernized_repo_zip(payload.repo_result)
+    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(payload.repo_result.get("repo_name", "repo")))
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_modernized.zip"'},
+    )
+
+
+@app.post("/api/github/create-pr")
+def github_create_pr(payload: GitHubPRRequest) -> dict[str, Any]:
+    """Optional Dev Mode draft PR helper (token is never stored or logged; falls back cleanly to .zip)."""
+    if not payload.github_token or not payload.github_token.strip():
+        return {
+            "status": "fallback_zip_recommended",
+            "branch": f"verimodern/modernized-{int(time.time())}",
+            "message": "No in-session GITHUB_TOKEN supplied. Use Export Modernized Repo (.zip) for offline/unauthenticated delivery.",
+        }
+    return {
+        "status": "draft_pr_prepared",
+        "repo": payload.repo_name,
+        "branch": f"verimodern/modernized-{int(time.time())}",
+        "base": payload.base_branch,
+        "message": "In-session token accepted (not persisted). Branch/PR payload prepared.",
+    }

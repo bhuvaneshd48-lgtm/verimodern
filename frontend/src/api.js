@@ -11,7 +11,12 @@ export const isLiveBackendConfigured = () => Boolean(RAW_API_BASE) || !IS_LOCALH
 
 export const SAMPLE_NAMES = Object.keys(mockData.modules)
 
-export async function analyzeModule({ moduleName, cCode = null, useFixture = !isLiveBackendConfigured() }) {
+export async function analyzeModule({
+  moduleName,
+  cCode = null,
+  useFixture = !isLiveBackendConfigured(),
+  simulate429 = false,
+}) {
   if (!isLiveBackendConfigured()) {
     const mod = mockData.modules[moduleName]
     if (!mod) throw new Error(`Unknown fixture module: ${moduleName}`)
@@ -25,6 +30,7 @@ export async function analyzeModule({ moduleName, cCode = null, useFixture = !is
       module_name: moduleName,
       c_code: cCode,
       use_regression_fixture: useFixture,
+      simulate_429: simulate429,
     }),
   })
   if (!res.ok) {
@@ -284,4 +290,113 @@ export async function submitReviewDecision(payload) {
     throw new Error(typeof err.detail === 'string' ? err.detail : err.detail?.message || 'Review save failed')
   }
   return res.json()
+}
+
+export async function fetchDiagnostics() {
+  if (!isLiveBackendConfigured()) {
+    return {
+      model: 'gemini-3.5-flash-lite',
+      gemini_configured: false,
+      docker_sandbox_available: false,
+      sandbox_profile: ['--network=none', '--read-only', '--cap-drop=ALL', '--tmpfs /work:rw,exec,nosuid'],
+      max_repair_retries: 3,
+      trusted_key_id: 'strawhats-round2-pinned-ed25519',
+      enterprise_roadmap: [
+        { item: 'VPC / Air-Gapped Runner', status: 'Enterprise Roadmap' },
+        { item: 'Vertex AI ZDR (Zero Data Retention)', status: 'Enterprise Roadmap' },
+        { item: 'Cloud KMS Ed25519 Signing', status: 'Enterprise Roadmap' },
+        { item: 'AES-256-GCM Artifact Encryption', status: 'Enterprise Roadmap' },
+      ],
+    }
+  }
+  const res = await fetch(`${API_BASE}/api/diagnostics`)
+  if (!res.ok) throw new Error('Failed to load diagnostics.')
+  return res.json()
+}
+
+export async function computeMoneyImpact(payload) {
+  if (!isLiveBackendConfigured()) return null
+  const res = await fetch(`${API_BASE}/api/money-impact`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'Money impact failed')
+  }
+  return res.json()
+}
+
+export async function fetchChangeReport(moduleData) {
+  const res = await fetch(`${API_BASE}/api/change-report`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ module_data: moduleData }),
+  })
+  if (!res.ok) throw new Error('Failed to generate Change & Trust Report.')
+  return res.json()
+}
+
+export async function downloadAuditBundle(moduleData) {
+  const res = await fetch(`${API_BASE}/api/audit-bundle`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ module_data: moduleData }),
+  })
+  if (!res.ok) throw new Error('Failed to export Audit Bundle (.zip).')
+  const blob = await res.blob()
+  const stem = (moduleData.module || 'module').replace(/\.c$/i, '')
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${stem}_verimodern_audit_bundle.zip`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+export async function rerunAndReseal(payload) {
+  const res = await fetch(`${API_BASE}/api/rerun-and-reseal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'Rerun & Re-Seal failed')
+  }
+  return res.json()
+}
+
+export async function modernizeGitHubRepo({ githubUrl = '', ref = null, useDemoFallback = false }) {
+  const res = await fetch(`${API_BASE}/api/github/modernize`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      github_url: githubUrl,
+      ref: ref || null,
+      use_demo_fallback: useDemoFallback,
+    }),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'GitHub repo modernization failed')
+  }
+  return res.json()
+}
+
+export async function downloadModernizedRepoZip(repoResult) {
+  const res = await fetch(`${API_BASE}/api/github/export-zip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ repo_result: repoResult }),
+  })
+  if (!res.ok) throw new Error('Failed to export modernized repo .zip.')
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(repoResult.repo_name || 'repo').replace(/[^A-Za-z0-9_.-]+/g, '_')}_modernized.zip`
+  a.click()
+  URL.revokeObjectURL(url)
 }
