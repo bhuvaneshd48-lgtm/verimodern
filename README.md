@@ -27,6 +27,31 @@ VeriModern parses legacy C modules (100–500 LOC) with `tree-sitter-c`, quarant
 
 ---
 
+## 6-Layer Zero-Trust Security Architecture
+
+| Layer | Control | Guarantee |
+| :--- | :--- | :--- |
+| **1. Pre-AI AST Secret Scrubbing** | Local `tree-sitter-c` scanner & redactor | Sensitive literals and credentials are replaced with `__REDACTED_SECRET_N__` locally before any LLM call; unmodified source never leaves the trust boundary. |
+| **2. Transport Isolation** | **TLS 1.3 + Private Service Connect** | All control-plane and model traffic is encrypted in transit over private VPC endpoints with no public internet egress. |
+| **3. Model Privacy Boundary** | **Vertex AI Zero Data Retention / Offline Local AI Option** | Customer code is never logged or used for model training; air-gapped teams can swap in an offline local model runtime. |
+| **4. Ephemeral Execution Sandbox** | **RAM-only `--network=none` Docker Sandbox** | Compiled C and Python 3 execute in a read-only, capability-dropped container (`--read-only`, `--cap-drop=ALL`, `--tmpfs /work:rw,exec`) destroyed after each run. |
+| **5. Encryption at Rest** | **AES-256-GCM / Cloud KMS** | Persisted artifacts, test vectors, and manifests are encrypted at rest with customer-managed keys via Cloud KMS. |
+| **6. Cryptographic Attestation** | **Pinned-Key Ed25519 + SHA-256 Proof** | Every verified build binds SHA-256 hashes of source, Python 3, test vectors, and `gcov` output into an Ed25519-signed manifest validated against `keys/ed25519_pub.pem`. |
+
+---
+
+## Business Model — Outcome-Based "Pay Per Verified KLOC"
+
+Customers only pay for legacy code that passes full differential verification (50/50 tests + signed cryptographic proof):
+
+| Tier | Platform Fee | Verified Usage Rate | Target Customer |
+| :--- | :--- | :--- | :--- |
+| **Free Pilot** | **$0** | Up to **5 KLOC** included | Evaluation & PoC teams |
+| **Growth** | **$499 / mo** | **$15 / verified KLOC** | Mid-market engineering orgs |
+| **Enterprise / Niveus SI Partner** | **$2,500 / mo** | **$8–$10 / verified KLOC** | Regulated enterprises & systems integrators |
+
+---
+
 ## Team StrawHats — Strict Folder Ownership
 
 | Teammate | Folder | Responsibility | Branch |

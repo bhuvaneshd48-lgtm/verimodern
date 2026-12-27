@@ -22,6 +22,19 @@ Build the FastAPI orchestration engine in `backend/main.py` that ties together A
      - Returns JSON matching [`contracts/mock_api_response.json`](../contracts/mock_api_response.json) so the frontend works seamlessly.
    - **`POST /api/custom-run`**
      - Executes a judge's custom scalar input live through both the compiled C binary and repaired Python 3 inside the Docker sandbox, returning both outputs, match status, and latency.
+   - **`POST /api/optimize`** *(Optional Post-Verification Pass)*
+     - **Gate:** Runs **ONLY** after a function has already reached **`50/50 Verified`** (rejects unverified, `MANUAL_STUB_REQUIRED`, or `NEEDS_REVIEW` functions with HTTP `409 Conflict`).
+     - Prompts Gemini for a cleaner, faster, idiomatic Python 3 refactoring pass without changing observable behavior.
+     - Re-runs the **exact same 50 Docker differential tests** against the candidate optimization inside `sandbox/`.
+     - **Accept-only-on-50/50 rule:** Accepts and returns the optimized code **only** if it still scores `50/50`; otherwise discards the candidate and retains the previously verified Python 3 implementation (`optimization_verified: false`).
+     - Returns JSON matching the optional optimization fields in [`contracts/mock_api_response.json`](../contracts/mock_api_response.json):
+       ```json
+       {
+         "optimized_code": "...",
+         "optimization_verified": true,
+         "optimization_notes": ["Collapsed redundant state initialization...", "..."]
+       }
+       ```
    - **`POST /api/verify-manifest`**
      - Canonicalizes the manifest payload (excluding `signature.signature_b64`), verifies the Ed25519 signature against the separately pinned `keys/ed25519_pub.pem`, and **rejects any 1-byte tampered manifest**.
 
@@ -45,4 +58,5 @@ Build the FastAPI orchestration engine in `backend/main.py` that ties together A
 - [ ] `python backend/keygen.py` creates `keys/ed25519_priv.pem` (ignored by git) and `keys/ed25519_pub.pem` (tracked by git).
 - [ ] `POST /api/analyze` detects Pass@1 mismatch on `payroll_tax.c` and `ledger_modulo.c`, auto-repairs within <= 3 tries, and exports a signed manifest.
 - [ ] `POST /api/analyze` stops immediately at AST gate for `legacy_io_audit.c` with `MANUAL_STUB_REQUIRED` without calling Gemini.
+- [ ] `POST /api/optimize` rejects functions that are not `50/50 Verified`, accepts candidate optimizations **only** when all 50 Docker differential tests still pass, and returns `optimized_code`, `optimization_verified: true`, and `optimization_notes`.
 - [ ] `POST /api/verify-manifest` returns `valid: true` on unmodified manifests and `valid: false` if a single byte (e.g. `pass_count` or `gcov_c_branch_coverage_pct`) is altered.
