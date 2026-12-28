@@ -8,7 +8,7 @@
 
 ## Mission
 
-Build the FastAPI orchestration engine in `backend/main.py` that ties together Aditya's `parser/`, Gemini structured translation & bounded 3-retry auto-repair, Sneha's Docker `sandbox/`, and Ed25519 cryptographic signing.
+Build the FastAPI orchestration engine in `backend/main.py` that ties together Sneha's `parser/`, Gemini structured translation & bounded 3-retry auto-repair, Aditya's Docker `sandbox/`, and Ed25519 cryptographic signing.
 
 ---
 

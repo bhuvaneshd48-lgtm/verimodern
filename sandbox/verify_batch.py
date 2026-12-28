@@ -67,7 +67,7 @@ def outputs_match(c_val: str, py_val: object, c_type: str) -> bool:
 
 def main() -> None:
     started = time.perf_counter()
-    # Starter scaffold — Sneha will wire contract-guided 50+ test generation,
+    # Starter scaffold — Aditya will wire contract-guided 50+ test generation,
     # C oracle execution, Python 3 execution, gcov branch parsing, and JSON stdout.
     result = {
         "status": "SANDBOX_SCAFFOLD_READY",

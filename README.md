@@ -56,8 +56,8 @@ Customers only pay for legacy code that passes full differential verification (5
 
 | Teammate | Folder | Responsibility | Branch |
 | :--- | :--- | :--- | :--- |
-| **Aditya Kumar Gupta** | [`parser/`](parser/README_TASK.md) | `tree-sitter-c` AST splitter, side-effect gate, local secret scrubber, contract & `harness.c` generator | `feat/aditya-parser` |
-| **Sneha Kumari Shah** | [`sandbox/`](sandbox/README_TASK.md) | Hardened Docker sandbox (`--network=none`, `--read-only`), `gcc --coverage`, 50+ differential fuzzer, `gcov` parser | `feat/sneha-sandbox` |
+| **Sneha Kumari Shah** | [`parser/`](parser/README_TASK.md) | `tree-sitter-c` AST splitter, side-effect gate, local secret scrubber, contract & `harness.c` generator | `feat/sneha-parser` |
+| **Aditya Kumar Gupta** | [`sandbox/`](sandbox/README_TASK.md) | Hardened Docker sandbox (`--network=none`, `--read-only`), `gcc --coverage`, 50+ differential fuzzer, `gcov` parser | `feat/aditya-sandbox` |
 | **Nidhi Teresa Paul** | [`backend/`](backend/README_TASK.md) | FastAPI orchestrator, Gemini translation & bounded 3-retry repair loop, Ed25519 manifest signing/verification | `feat/nidhi-backend` |
 | **Bhuvanesh D** | [`frontend/`](frontend/README_TASK.md) | 3-Panel Verification Studio (React + Vite + Tailwind + Monaco Diff + Anime.js Live Oracle Console) | `feat/bhuvanesh-frontend` |
 
@@ -74,8 +74,8 @@ verimodern/
 ├── samples/                 # Legacy C demo modules
 ├── contracts/               # Locked JSON schemas & frontend mock API payload
 ├── keys/                    # Ed25519 pinned public key docs (private key gitignored)
-├── parser/                  # Owner: Aditya Kumar Gupta
-├── sandbox/                 # Owner: Sneha Kumari Shah
+├── parser/                  # Owner: Sneha Kumari Shah
+├── sandbox/                 # Owner: Aditya Kumar Gupta
 ├── backend/                 # Owner: Nidhi Teresa Paul
 └── frontend/                # Owner: Bhuvanesh D
 ```

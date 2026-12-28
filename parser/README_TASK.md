@@ -1,7 +1,7 @@
 # Parser Module — AST Security Gate, Secret Scrubber & Contract Extractor
 
-**Owner:** Aditya Kumar Gupta  
-**Branch:** `feat/aditya-parser`  
+**Owner:** Sneha Kumari Shah  
+**Branch:** `feat/sneha-parser`  
 **Strict Scope:** Only modify files inside `parser/` (never edit `sandbox/`, `backend/`, or `frontend/`).
 
 ---
@@ -31,7 +31,7 @@ Build `parser/c_analyzer.py` using `tree-sitter` and `tree-sitter-c` so VeriMode
        - `boundary_hints`: numeric threshold constants extracted from `if` / `else if` / `switch` / comparison AST nodes (e.g. `0.0`, `99999.99`, `100000.0`, `500000.0`) plus neighboring epsilon values (`val - 1`, `val`, `val + 1`).
    - **Scalar `harness.c` Generator:**
      - Support scalar-only signatures (`int`, `long`, `double`).
-     - Generate a standalone `harness.c` that `#include`s or links against the original `.c` file, reads space-separated test inputs from `stdin` (one test case per line or EOF loop), invokes the target C function, and prints formatted return values to `stdout` (`%d` for `int`, `%ld` for `long`, `%.10g` or `%.6f` for `double` — coordinate exact format with Sneha in `sandbox/README_TASK.md`).
+     - Generate a standalone `harness.c` that `#include`s or links against the original `.c` file, reads space-separated test inputs from `stdin` (one test case per line or EOF loop), invokes the target C function, and prints formatted return values to `stdout` (`%d` for `int`, `%ld` for `long`, `%.10g` or `%.6f` for `double` — coordinate exact format with Aditya in `sandbox/README_TASK.md`).
 
 ---
 
