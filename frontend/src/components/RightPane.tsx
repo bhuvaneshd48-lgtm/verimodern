@@ -28,6 +28,8 @@ import { truncateHash } from '../lib/crypto';
 
 type InspectorTab = 'overview' | 'playground' | 'trust';
 
+const EASE = [0.2, 0.8, 0.2, 1] as const;
+
 interface RightPaneProps {
   module: VerifiedModule;
   fn: VerifiedFunction;
@@ -82,7 +84,6 @@ export const RightPane: React.FC<RightPaneProps> = ({
     setCopiedHash(false);
   }, [module.module]);
 
-  // Keep user on Overview when a staged verification starts so they see it live
   useEffect(() => {
     if (phase === 'running_pass1') {
       setActiveTab('overview');
@@ -112,30 +113,35 @@ export const RightPane: React.FC<RightPaneProps> = ({
     if (isStub) {
       return {
         text: 'MANUAL REVIEW NEEDED',
-        classes: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
+        classes:
+          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
       };
     }
     if (phase === 'counterexample_caught') {
       return {
         text: 'BUG CAUGHT',
-        classes: 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/30',
+        classes:
+          'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
       };
     }
     if (phase === 'patching' || phase === 'verifying_patch') {
       return {
         text: 'AUTO-REPAIRING…',
-        classes: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
+        classes:
+          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
       };
     }
     if (phase === 'running_pass1') {
       return {
         text: 'RUNNING TESTS',
-        classes: 'text-[#A1A1AA] bg-[#18181B] border-[#222228]',
+        classes:
+          'text-[var(--text-secondary)] bg-[var(--bg-elevated)] border-[var(--border)]',
       };
     }
     return {
       text: 'VERIFIED',
-      classes: 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30',
+      classes:
+        'text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent-border)]',
     };
   })();
 
@@ -146,9 +152,9 @@ export const RightPane: React.FC<RightPaneProps> = ({
   ];
 
   return (
-    <aside className="w-[340px] shrink-0 h-full bg-[#111114] border-l border-[#222228] flex flex-col overflow-hidden">
+    <aside className="w-[340px] shrink-0 h-full bg-[var(--bg-surface)] border-l border-[var(--border)] flex flex-col overflow-hidden transition-colors duration-200">
       {/* 3-Tab Header */}
-      <div className="h-[38px] shrink-0 border-b border-[#222228] px-3 flex items-center gap-1 bg-[#0D0D10]">
+      <div className="h-[38px] shrink-0 border-b border-[var(--border)] px-3 flex items-center gap-1 bg-[var(--bg-surface-alt)]">
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           return (
@@ -156,16 +162,18 @@ export const RightPane: React.FC<RightPaneProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`relative h-[38px] px-3 text-[12px] font-medium transition-colors duration-150 ${
-                active ? 'text-[#FAFAFA]' : 'text-[#71717A] hover:text-[#D4D4D8]'
+              className={`relative h-[38px] px-3 text-[12px] font-medium transition-colors duration-200 ${
+                active
+                  ? 'text-[var(--text-primary)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
               <span>{tab.label}</span>
               {active && (
                 <motion.span
                   layoutId="rightPaneActiveTab"
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="absolute left-1 right-1 bottom-0 h-[1.5px] bg-[#FAFAFA]"
+                  transition={{ duration: 0.18, ease: EASE }}
+                  className="absolute left-1 right-1 bottom-0 h-[1.5px] bg-[var(--text-primary)]"
                 />
               )}
             </button>
@@ -183,13 +191,13 @@ export const RightPane: React.FC<RightPaneProps> = ({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
+              transition={{ duration: 0.18, ease: EASE }}
               className="flex flex-col gap-5"
             >
               {/* Clear Verification Card */}
-              <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-4">
+              <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[#A1A1AA]">
+                  <span className="text-[11px] font-medium text-[var(--text-secondary)]">
                     Verification Status
                   </span>
                   <span
@@ -204,53 +212,54 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     <span
                       className={
                         isStub
-                          ? 'text-[#A1A1AA]'
+                          ? 'text-[var(--text-secondary)]'
                           : phase === 'counterexample_caught'
-                            ? 'text-[#EF4444]'
+                            ? 'text-[var(--crimson)]'
                             : phase === 'patching' || phase === 'verifying_patch'
-                              ? 'text-[#F59E0B]'
-                              : 'text-[#10B981]'
+                              ? 'text-[var(--amber)]'
+                              : 'text-[var(--accent)]'
                       }
                     >
                       {displayPassCount}
                     </span>
-                    <span className="text-[#52525B] text-[20px]">
+                    <span className="text-[var(--text-muted)] text-[20px]">
                       {' '}
                       / {module.total_tests}
                     </span>
                   </div>
-                  <div className="mt-1.5 text-[12px] text-[#A1A1AA]">
+                  <div className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
                     {isStub
                       ? 'Paused safely before AI translation'
                       : 'Tests Passed'}
                   </div>
                 </div>
 
-                <div className="h-1.5 w-full bg-[#18181B] rounded-[2px] overflow-hidden">
+                <div className="h-1.5 w-full bg-[var(--bg-elevated)] rounded-[2px] overflow-hidden">
                   <motion.div
-                    className={`h-full ${
-                      isStub
-                        ? 'bg-[#F59E0B]/60'
+                    className="h-full"
+                    style={{
+                      backgroundColor: isStub
+                        ? 'var(--amber)'
                         : phase === 'counterexample_caught'
-                          ? 'bg-[#EF4444]'
+                          ? 'var(--crimson)'
                           : phase === 'patching' || phase === 'verifying_patch'
-                            ? 'bg-[#F59E0B]'
-                            : 'bg-[#10B981]'
-                    }`}
+                            ? 'var(--amber)'
+                            : 'var(--accent)',
+                    }}
                     initial={false}
                     animate={{ width: `${progressPct}%` }}
-                    transition={{ duration: 0.15 }}
+                    transition={{ duration: 0.18, ease: EASE }}
                   />
                 </div>
 
                 {/* Plain-English Bug & Repair Summary */}
-                <div className="pt-3 border-t border-[#222228] text-[12px] leading-relaxed">
+                <div className="pt-3 border-t border-[var(--border)] text-[12px] leading-relaxed">
                   {isStub ? (
-                    <div className="flex items-start gap-2.5 text-[#F59E0B]">
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                      <p className="text-[#D4D4D8]">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-[var(--amber)] shrink-0 mt-0.5" />
+                      <p className="text-[var(--text-secondary)]">
                         This file reads or writes to disk or the network (
-                        <span className="font-mono text-[#F59E0B]">
+                        <span className="font-mono text-[var(--amber)]">
                           {Array.from(
                             new Set(fn.side_effects.map((s) => s.call))
                           ).join(', ')}
@@ -262,18 +271,18 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   ) : phase === 'counterexample_caught' &&
                     module.counterexample ? (
                     <div className="flex items-start gap-2.5">
-                      <ShieldAlert className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
+                      <ShieldAlert className="w-4 h-4 text-[var(--crimson)] shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <p className="text-[#EF4444] font-medium">
+                        <p className="text-[var(--crimson)] font-medium">
                           First draft produced a mismatch
                         </p>
-                        <p className="text-[#A1A1AA] text-[11.5px]">
+                        <p className="text-[var(--text-secondary)] text-[11.5px]">
                           Expected{' '}
-                          <span className="font-mono text-[#FAFAFA]">
+                          <span className="font-mono text-[var(--text-primary)]">
                             {module.counterexample.c_output}
                           </span>
                           , got{' '}
-                          <span className="font-mono text-[#EF4444]">
+                          <span className="font-mono text-[var(--crimson)]">
                             {module.counterexample.python_output_before_repair}
                           </span>
                           . Preparing automatic fix…
@@ -282,21 +291,21 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     </div>
                   ) : module.counterexample ? (
                     <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
                       <div className="space-y-1">
-                        <p className="text-[#FAFAFA] font-medium">
+                        <p className="text-[var(--text-primary)] font-medium">
                           Bug caught &amp; auto-repaired in{' '}
                           {module.repair_attempts} attempt
                         </p>
-                        <p className="text-[#A1A1AA] text-[11.5px]">
+                        <p className="text-[var(--text-secondary)] text-[11.5px]">
                           {module.counterexample.diagnosis}
                         </p>
                       </div>
                     </div>
                   ) : (
                     <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
-                      <p className="text-[#A1A1AA]">
+                      <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
+                      <p className="text-[var(--text-secondary)]">
                         Translated output matched the original C behavior across
                         every test case.
                       </p>
@@ -305,56 +314,58 @@ export const RightPane: React.FC<RightPaneProps> = ({
                 </div>
 
                 {/* Subtle Timing */}
-                <div className="pt-2.5 border-t border-[#222228] flex items-center justify-between text-[11px] text-[#71717A]">
+                <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                   <span>Total runtime</span>
-                  <span className="font-mono tabular-nums text-[#D4D4D8]">
+                  <span className="font-mono tabular-nums text-[var(--text-primary)]">
                     {module.latency_ms} ms
                   </span>
                 </div>
               </div>
 
               {/* Plain-English Coverage Card */}
-              <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-3">
+              <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[12.5px] font-medium text-[#FAFAFA]">
+                    <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
                       Code Paths Tested
                     </div>
-                    <div className="text-[11px] text-[#71717A] mt-0.5">
+                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
                       gcov branch coverage
                     </div>
                   </div>
-                  <span className="font-mono tabular-nums text-[15px] font-semibold text-[#FAFAFA]">
+                  <span className="font-mono tabular-nums text-[15px] font-semibold text-[var(--text-primary)]">
                     {module.gcov_pct.toFixed(1)}%
                   </span>
                 </div>
-                <div className="h-1.5 w-full bg-[#18181B] rounded-[2px] overflow-hidden">
+                <div className="h-1.5 w-full bg-[var(--bg-elevated)] rounded-[2px] overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${
-                      module.gcov_pct >= 90
-                        ? 'bg-[#10B981]'
-                        : module.gcov_pct > 0
-                          ? 'bg-[#F59E0B]'
-                          : 'bg-[#27272A]'
-                    }`}
-                    style={{ width: `${Math.min(100, module.gcov_pct)}%` }}
+                    className="h-full transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, module.gcov_pct)}%`,
+                      backgroundColor:
+                        module.gcov_pct >= 90
+                          ? 'var(--accent)'
+                          : module.gcov_pct > 0
+                            ? 'var(--amber)'
+                            : 'var(--border-strong)',
+                    }}
                   />
                 </div>
               </div>
 
               {/* Optimize & Re-Verify Action Card */}
-              <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-3">
+              <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[12.5px] font-medium text-[#FAFAFA]">
+                  <div className="text-[12.5px] font-medium text-[var(--text-primary)]">
                     Optimize &amp; Re-Verify
                   </div>
                   {optimizeResult?.optimization_verified && (
-                    <span className="font-mono text-[9.5px] px-1.5 py-0.5 rounded-[3px] border border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]">
+                    <span className="font-mono text-[9.5px] px-1.5 py-0.5 rounded-[3px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
                       50/50 KEPT
                     </span>
                   )}
                 </div>
-                <p className="text-[11.5px] text-[#A1A1AA] leading-relaxed">
+                <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
                   Clean up the verified Python code and re-run all 50 checks.
                   Changes are kept only if every test still passes.
                 </p>
@@ -363,12 +374,12 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   type="button"
                   onClick={onRunOptimize}
                   disabled={!isVerifiedReady || isOptimizing}
-                  className="w-full h-[34px] px-3 rounded-[4px] border border-[#222228] bg-[#18181B] hover:bg-[#222228] disabled:opacity-40 disabled:cursor-not-allowed text-[12px] font-medium text-[#FAFAFA] flex items-center justify-center gap-1.5 transition-colors duration-150"
+                  className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated-hover)] disabled:opacity-45 disabled:cursor-not-allowed text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                 >
                   {isOptimizing ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#10B981]" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
                   ) : (
-                    <Sparkles className="w-3.5 h-3.5 text-[#10B981]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
                   )}
                   <span>
                     {isOptimizing
@@ -378,8 +389,8 @@ export const RightPane: React.FC<RightPaneProps> = ({
                 </button>
 
                 {optimizeResult && (
-                  <div className="pt-2.5 border-t border-[#222228] space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#10B981]">
+                  <div className="pt-2.5 border-t border-[var(--border)] space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[var(--accent)]">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {optimizeResult.optimization_verified
@@ -388,7 +399,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       </span>
                     </div>
                     {optimizeResult.optimization_notes.length > 0 && (
-                      <ul className="space-y-1.5 pl-4 list-disc text-[11px] text-[#A1A1AA] leading-snug">
+                      <ul className="space-y-1.5 pl-4 list-disc text-[11px] text-[var(--text-secondary)] leading-snug">
                         {optimizeResult.optimization_notes.map((note) => (
                           <li key={note}>{note}</li>
                         ))}
@@ -407,23 +418,26 @@ export const RightPane: React.FC<RightPaneProps> = ({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
+              transition={{ duration: 0.18, ease: EASE }}
               className="flex flex-col gap-5"
             >
               <div className="space-y-1">
-                <h2 className="text-[13px] font-medium text-[#FAFAFA]">
+                <h2 className="text-[13px] font-medium text-[var(--text-primary)]">
                   Try Custom Inputs
                 </h2>
-                <p className="text-[11.5px] text-[#A1A1AA] leading-relaxed">
+                <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
                   Run your own values through both{' '}
-                  <span className="text-[#D4D4D8]">Original C</span> and{' '}
-                  <span className="text-[#D4D4D8]">Modernized Python</span> to
-                  confirm they return the same result.
+                  <span className="text-[var(--text-primary)]">Original C</span>{' '}
+                  and{' '}
+                  <span className="text-[var(--text-primary)]">
+                    Modernized Python
+                  </span>{' '}
+                  to confirm they return the same result.
                 </p>
               </div>
 
-              <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-4">
-                <div className="font-mono text-[11px] text-[#71717A] pb-2 border-b border-[#222228]">
+              <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-4">
+                <div className="font-mono text-[11px] text-[var(--text-muted)] pb-2 border-b border-[var(--border)]">
                   {fn.name}({parameters.map((p) => p.name).join(', ')})
                 </div>
 
@@ -431,10 +445,10 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   {parameters.map((param) => (
                     <label key={param.name} className="block space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] text-[#FAFAFA]">
+                        <span className="font-mono text-[11px] text-[var(--text-primary)]">
                           {param.name}
                         </span>
-                        <span className="font-mono text-[10px] text-[#71717A]">
+                        <span className="font-mono text-[10px] text-[var(--text-muted)]">
                           {param.type}
                         </span>
                       </div>
@@ -444,7 +458,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                         onChange={(e) =>
                           onChangeCustomInput(param.name, e.target.value)
                         }
-                        className="w-full h-[36px] px-3 rounded-[4px] bg-[#111114] border border-[#222228] focus:border-[#FAFAFA]/40 focus:outline-none font-mono tabular-nums text-[12.5px] text-[#FAFAFA]"
+                        className="w-full h-[36px] px-3 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border)] focus:border-[var(--accent)] focus:outline-none font-mono tabular-nums text-[12.5px] text-[var(--text-primary)] transition-colors duration-150"
                       />
                     </label>
                   ))}
@@ -454,7 +468,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   type="button"
                   onClick={onRunCustomInput}
                   disabled={isCustomRunning}
-                  className="w-full h-[36px] px-3 rounded-[4px] bg-[#FAFAFA] hover:bg-[#E4E4E7] disabled:opacity-50 text-[#09090B] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-150"
+                  className="w-full h-[36px] px-3 rounded-[4px] bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-50 text-[var(--btn-primary-text)] text-[12px] font-medium flex items-center justify-center gap-1.5 transition-colors duration-200"
                 >
                   {isCustomRunning ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -466,13 +480,13 @@ export const RightPane: React.FC<RightPaneProps> = ({
               </div>
 
               {customRunResult ? (
-                <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-3.5">
+                <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-3.5">
                   <div className="flex items-center justify-between">
                     <span
                       className={`inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold px-2 py-0.5 rounded-[3px] border leading-none ${
                         customRunResult.matched
-                          ? 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30'
-                          : 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/35'
+                          ? 'text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent-border)]'
+                          : 'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]'
                       }`}
                     >
                       {customRunResult.matched ? (
@@ -482,32 +496,32 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       )}
                       {customRunResult.matched ? 'EXACT MATCH' : 'MISMATCH'}
                     </span>
-                    <span className="font-mono tabular-nums text-[10.5px] text-[#71717A]">
+                    <span className="font-mono tabular-nums text-[10.5px] text-[var(--text-muted)]">
                       {customRunResult.latency_ms} ms
                     </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-[#111114] border border-[#222228] rounded-[4px] p-3">
-                      <div className="text-[10px] text-[#71717A] mb-1">
+                    <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[4px] p-3">
+                      <div className="text-[10px] text-[var(--text-muted)] mb-1">
                         Original C
                       </div>
-                      <div className="font-mono tabular-nums text-[13px] font-medium text-[#FAFAFA] break-all">
+                      <div className="font-mono tabular-nums text-[13px] font-medium text-[var(--text-primary)] break-all">
                         {customRunResult.c_output}
                       </div>
                     </div>
-                    <div className="bg-[#111114] border border-[#222228] rounded-[4px] p-3">
-                      <div className="text-[10px] text-[#71717A] mb-1">
+                    <div className="bg-[var(--bg-surface)] border border-[var(--border)] rounded-[4px] p-3">
+                      <div className="text-[10px] text-[var(--text-muted)] mb-1">
                         Modernized Python
                       </div>
-                      <div className="font-mono tabular-nums text-[13px] font-medium text-[#FAFAFA] break-all">
+                      <div className="font-mono tabular-nums text-[13px] font-medium text-[var(--text-primary)] break-all">
                         {customRunResult.python_output}
                       </div>
                     </div>
                   </div>
                 </div>
               ) : (
-                <div className="border border-dashed border-[#222228] rounded-[6px] p-4 text-[11.5px] text-[#71717A] text-center">
+                <div className="border border-dashed border-[var(--border)] rounded-[6px] p-4 text-[11.5px] text-[var(--text-muted)] text-center">
                   Enter any values above and click Run C vs Python to compare
                   outputs live.
                 </div>
@@ -522,14 +536,14 @@ export const RightPane: React.FC<RightPaneProps> = ({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.14 }}
+              transition={{ duration: 0.18, ease: EASE }}
               className="flex flex-col gap-5"
             >
               <div className="space-y-1">
-                <h2 className="text-[13px] font-medium text-[#FAFAFA]">
+                <h2 className="text-[13px] font-medium text-[var(--text-primary)]">
                   Ed25519 Certificate
                 </h2>
-                <p className="text-[11.5px] text-[#A1A1AA] leading-relaxed">
+                <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
                   Every verified build is cryptographically signed so any
                   modification to code or results is immediately rejected.
                 </p>
@@ -537,9 +551,9 @@ export const RightPane: React.FC<RightPaneProps> = ({
 
               {activeManifest ? (
                 <>
-                  <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 space-y-4">
+                  <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-4">
                     <div className="space-y-1.5">
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#71717A]">
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                         SHA-256 Fingerprint
                       </div>
                       <button
@@ -549,10 +563,10 @@ export const RightPane: React.FC<RightPaneProps> = ({
                             activeManifest.artifacts_sha256.verified_python3
                           )
                         }
-                        className="w-full h-[34px] px-2.5 rounded-[4px] bg-[#111114] border border-[#222228] hover:border-[#3A3A44] flex items-center justify-between gap-2 transition-colors duration-150"
+                        className="w-full h-[34px] px-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--border-strong)] flex items-center justify-between gap-2 transition-colors duration-150"
                         title={activeManifest.artifacts_sha256.verified_python3}
                       >
-                        <span className="font-mono tabular-nums text-[11px] text-[#FAFAFA] truncate">
+                        <span className="font-mono tabular-nums text-[11px] text-[var(--text-primary)] truncate">
                           {truncateHash(
                             activeManifest.artifacts_sha256.verified_python3,
                             12,
@@ -560,19 +574,19 @@ export const RightPane: React.FC<RightPaneProps> = ({
                           )}
                         </span>
                         {copiedHash ? (
-                          <Check className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                         ) : (
-                          <Copy className="w-3.5 h-3.5 text-[#71717A] shrink-0" />
+                          <Copy className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
                         )}
                       </button>
                     </div>
 
-                    <div className="space-y-1.5 pt-3 border-t border-[#222228]">
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[#71717A]">
+                    <div className="space-y-1.5 pt-3 border-t border-[var(--border)]">
+                      <div className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
                         Pinned Key
                       </div>
-                      <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[#D4D4D8] bg-[#111114] border border-[#222228] rounded-[4px] px-2.5 py-1.5 w-full">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
+                      <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border)] rounded-[4px] px-2.5 py-1.5 w-full">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
                         <span className="truncate">
                           {activeManifest.signature.trusted_key_id}
                         </span>
@@ -580,7 +594,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     </div>
 
                     {isTampered && (
-                      <div className="pt-3 border-t border-[#EF4444]/30 flex items-center justify-between font-mono text-[10.5px] text-[#EF4444]">
+                      <div className="pt-3 border-t border-[var(--crimson-border)] flex items-center justify-between font-mono text-[10.5px] text-[var(--crimson)]">
                         <span>Altered coverage field</span>
                         <span className="tabular-nums">
                           {activeManifest.gcov_c_branch_coverage_pct.toFixed(1)}%
@@ -597,11 +611,11 @@ export const RightPane: React.FC<RightPaneProps> = ({
                         initial={{ opacity: 0, y: -3 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: 3 }}
-                        transition={{ duration: 0.15 }}
+                        transition={{ duration: 0.18, ease: EASE }}
                         className={`rounded-[6px] border p-3.5 flex items-start gap-2.5 ${
                           manifestCheck.valid
-                            ? 'bg-[#10B981]/10 border-[#10B981]/35 text-[#10B981]'
-                            : 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#EF4444]'
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                            : 'bg-[var(--crimson-soft)] border-[var(--crimson-border)] text-[var(--crimson)]'
                         }`}
                       >
                         {manifestCheck.valid ? (
@@ -615,7 +629,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                               ? 'SIGNATURE VALID'
                               : 'TAMPER DETECTED — REJECTED'}
                           </div>
-                          <div className="text-[11px] opacity-85 leading-snug">
+                          <div className="text-[11px] opacity-90 leading-snug">
                             {manifestCheck.reason}
                           </div>
                         </div>
@@ -629,7 +643,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       type="button"
                       onClick={onVerifyManifest}
                       disabled={isVerifyingManifest}
-                      className="w-full h-[36px] px-3 rounded-[4px] border border-[#10B981]/35 bg-[#10B981]/10 hover:bg-[#10B981]/20 text-[12px] font-medium text-[#10B981] flex items-center justify-center gap-1.5 transition-colors duration-150"
+                      className="w-full h-[36px] px-3 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:bg-[var(--accent-soft-hover)] text-[12px] font-medium text-[var(--accent)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                     >
                       {isVerifyingManifest ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -642,7 +656,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     <button
                       type="button"
                       onClick={onDownloadManifest}
-                      className="w-full h-[34px] px-3 rounded-[4px] border border-[#222228] bg-[#09090B] hover:bg-[#18181B] text-[12px] font-medium text-[#FAFAFA] flex items-center justify-center gap-1.5 transition-colors duration-150"
+                      className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download Manifest</span>
@@ -652,7 +666,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       <button
                         type="button"
                         onClick={onRestoreManifest}
-                        className="w-full h-[34px] px-3 rounded-[4px] border border-[#222228] bg-[#18181B] hover:bg-[#222228] text-[12px] font-medium text-[#FAFAFA] flex items-center justify-center gap-1.5 transition-colors duration-150"
+                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                         <span>Restore Original Manifest</span>
@@ -661,7 +675,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       <button
                         type="button"
                         onClick={onSimulateTamper}
-                        className="w-full h-[34px] px-3 rounded-[4px] border border-[#EF4444]/35 bg-[#EF4444]/10 hover:bg-[#EF4444]/20 text-[12px] font-medium text-[#EF4444] flex items-center justify-center gap-1.5 transition-colors duration-150"
+                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--crimson-border)] bg-[var(--crimson-soft)] hover:bg-[var(--crimson-soft-hover)] text-[12px] font-medium text-[var(--crimson)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                       >
                         <ShieldAlert className="w-3.5 h-3.5" />
                         <span>Test Tamper Detection</span>
@@ -670,7 +684,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="bg-[#09090B] border border-[#222228] rounded-[6px] p-4 text-[12px] text-[#A1A1AA] leading-relaxed">
+                <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 text-[12px] text-[var(--text-secondary)] leading-relaxed">
                   No certificate is issued for quarantined modules that require
                   manual review.
                 </div>

@@ -17,7 +17,7 @@ interface LeftPaneProps {
   onToggleCollapse: () => void;
 }
 
-function getStatusDot(status: FunctionStatus): {
+function getStatusBadge(status: FunctionStatus): {
   label: string;
   pillClasses: string;
 } {
@@ -25,23 +25,27 @@ function getStatusDot(status: FunctionStatus): {
     case 'Verified':
       return {
         label: 'VERIFIED',
-        pillClasses: 'text-[#10B981] bg-[#10B981]/10 border-[#10B981]/30',
+        pillClasses:
+          'text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent-border)]',
       };
     case 'Auto-Fixed':
       return {
         label: 'AUTO-FIXED',
-        pillClasses: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
+        pillClasses:
+          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
       };
     case 'Manual Stub Required':
       return {
         label: 'STUB',
-        pillClasses: 'text-[#F59E0B] bg-[#F59E0B]/10 border-[#F59E0B]/30',
+        pillClasses:
+          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
       };
     case 'Needs Review':
     default:
       return {
         label: 'REVIEW',
-        pillClasses: 'text-[#EF4444] bg-[#EF4444]/10 border-[#EF4444]/30',
+        pillClasses:
+          'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
       };
   }
 }
@@ -62,11 +66,11 @@ export const LeftPane: React.FC<LeftPaneProps> = ({
 }) => {
   if (collapsed) {
     return (
-      <aside className="w-[38px] shrink-0 h-full bg-[#111114] border-r border-[#222228] flex flex-col items-center justify-between py-2">
+      <aside className="w-[38px] shrink-0 h-full bg-[var(--bg-surface)] border-r border-[var(--border)] flex flex-col items-center justify-between py-2 transition-colors duration-200">
         <button
           type="button"
           onClick={onToggleCollapse}
-          className="w-7 h-7 rounded-[4px] flex items-center justify-center text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B] transition-colors duration-150"
+          className="w-7 h-7 rounded-[4px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-150"
           title="Expand Functions Sidebar"
           aria-label="Expand Functions Sidebar"
         >
@@ -74,34 +78,34 @@ export const LeftPane: React.FC<LeftPaneProps> = ({
         </button>
 
         <span
-          className="font-mono text-[9.5px] tracking-[0.14em] uppercase text-[#71717A] select-none"
+          className="font-mono text-[9.5px] tracking-[0.14em] uppercase text-[var(--text-muted)] select-none"
           style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}
         >
           Functions ({functions.length})
         </span>
 
-        <ShieldCheck className="w-3.5 h-3.5 text-[#10B981]" />
+        <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
       </aside>
     );
   }
 
   return (
-    <aside className="w-[180px] shrink-0 h-full bg-[#111114] border-r border-[#222228] flex flex-col justify-between overflow-hidden">
+    <aside className="w-[180px] shrink-0 h-full bg-[var(--bg-surface)] border-r border-[var(--border)] flex flex-col justify-between overflow-hidden transition-colors duration-200">
       {/* Upper: Function List */}
       <div className="flex flex-col min-h-0 flex-1">
-        <div className="h-[36px] px-2.5 border-b border-[#222228] flex items-center justify-between gap-1 shrink-0">
+        <div className="h-[36px] px-2.5 border-b border-[var(--border)] flex items-center justify-between gap-1 shrink-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <span className="text-[9.5px] font-semibold tracking-[0.08em] text-[#A1A1AA] uppercase truncate">
+            <span className="text-[9.5px] font-semibold tracking-[0.08em] text-[var(--text-secondary)] uppercase truncate">
               Functions
             </span>
-            <span className="font-mono tabular-nums text-[9.5px] px-1 py-0.25 rounded-[2px] bg-[#09090B] border border-[#222228] text-[#A1A1AA]">
+            <span className="font-mono tabular-nums text-[9.5px] px-1 rounded-[2px] bg-[var(--bg-canvas)] border border-[var(--border)] text-[var(--text-secondary)]">
               {functions.length}
             </span>
           </div>
           <button
             type="button"
             onClick={onToggleCollapse}
-            className="w-6 h-6 rounded-[3px] flex items-center justify-center text-[#A1A1AA] hover:text-[#FAFAFA] hover:bg-[#18181B] transition-colors duration-150 shrink-0"
+            className="w-6 h-6 rounded-[3px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] transition-colors duration-150 shrink-0"
             title="Collapse sidebar"
             aria-label="Collapse sidebar"
           >
@@ -112,7 +116,7 @@ export const LeftPane: React.FC<LeftPaneProps> = ({
         <div className="flex-1 overflow-y-auto studio-scroll p-1.5 space-y-1">
           {functions.map((fn) => {
             const active = fn.name === activeFunctionName;
-            const badge = getStatusDot(fn.status);
+            const badge = getStatusBadge(fn.status);
             return (
               <button
                 key={fn.name}
@@ -120,20 +124,22 @@ export const LeftPane: React.FC<LeftPaneProps> = ({
                 onClick={() => onSelectFunction(fn.name)}
                 className={`w-full text-left px-2 py-2 rounded-[4px] border transition-colors duration-150 ${
                   active
-                    ? 'bg-[#18181B] border-[#2E2E36]'
-                    : 'bg-transparent border-transparent hover:bg-[#18181B]/60'
+                    ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)]'
+                    : 'bg-transparent border-transparent hover:bg-[var(--bg-elevated)]'
                 }`}
                 title={fn.name}
               >
                 <div
                   className={`font-mono text-[10.5px] truncate ${
-                    active ? 'text-[#FAFAFA] font-medium' : 'text-[#D4D4D8]'
+                    active
+                      ? 'text-[var(--text-primary)] font-medium'
+                      : 'text-[var(--text-secondary)]'
                   }`}
                 >
                   {fn.name}
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-1">
-                  <span className="font-mono tabular-nums text-[9.5px] text-[#71717A]">
+                  <span className="font-mono tabular-nums text-[9.5px] text-[var(--text-muted)]">
                     L{fn.c_line_range[0]}–{fn.c_line_range[1]}
                   </span>
                   <span
@@ -149,17 +155,17 @@ export const LeftPane: React.FC<LeftPaneProps> = ({
       </div>
 
       {/* Bottom: Compact Security Footer */}
-      <div className="shrink-0 border-t border-[#222228] bg-[#0D0D10] px-2.5 py-2.5">
-        <div className="text-[9px] font-semibold tracking-[0.08em] text-[#71717A] uppercase mb-1.5">
+      <div className="shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface-alt)] px-2.5 py-2.5">
+        <div className="text-[9px] font-semibold tracking-[0.08em] text-[var(--text-muted)] uppercase mb-1.5">
           Boundary
         </div>
         <ul className="space-y-1">
           {SECURITY_CONTROLS.map(({ label, icon: Icon }) => (
             <li
               key={label}
-              className="flex items-center gap-1.5 font-mono text-[9.5px] text-[#A1A1AA]"
+              className="flex items-center gap-1.5 font-mono text-[9.5px] text-[var(--text-secondary)]"
             >
-              <Icon className="w-2.5 h-2.5 text-[#10B981] shrink-0" />
+              <Icon className="w-2.5 h-2.5 text-[var(--accent)] shrink-0" />
               <span className="truncate">{label}</span>
             </li>
           ))}

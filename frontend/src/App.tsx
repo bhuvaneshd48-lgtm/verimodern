@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { MOCK_API_RESPONSE, SAMPLE_MODULE_ORDER } from './data/mockData';
 import type {
   CustomRunResult,
@@ -18,12 +18,19 @@ import {
   verifyManifest,
 } from './lib/api';
 import { simulateOneByteTamper, triggerManifestDownload } from './lib/crypto';
-import { TopCommandBar } from './components/TopCommandBar';
+import {
+  TopCommandBar,
+  type AppView,
+  type ThemeMode,
+} from './components/TopCommandBar';
+import { HomePage } from './components/HomePage';
 import { LeftPane } from './components/LeftPane';
 import { ExecutiveTrustStrip } from './components/ExecutiveTrustStrip';
 import { MonacoSplitViewer } from './components/MonacoSplitViewer';
 import { EngineerDrawer } from './components/EngineerDrawer';
 import { RightPane } from './components/RightPane';
+
+const EASE = [0.2, 0.8, 0.2, 1] as const;
 
 function getInitialPhase(mod: VerifiedModule): VerificationPhase {
   if (mod.status === 'MANUAL_STUB_REQUIRED') return 'stub_blocked';
@@ -31,7 +38,20 @@ function getInitialPhase(mod: VerifiedModule): VerificationPhase {
   return 'verified';
 }
 
+function getInitialTheme(): ThemeMode {
+  try {
+    return window.localStorage.getItem('verimodern-theme') === 'light'
+      ? 'light'
+      : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
 export function App() {
+  const [view, setView] = useState<AppView>('home');
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+
   const [modules, setModules] = useState<Record<string, VerifiedModule>>(
     () => MOCK_API_RESPONSE.modules
   );
@@ -61,7 +81,7 @@ export function App() {
   );
   const [showOptimized, setShowOptimized] = useState(false);
 
-  // Judge custom input state
+  // Playground custom input state
   const [customInputs, setCustomInputs] = useState<Record<string, string>>({});
   const [isCustomRunning, setIsCustomRunning] = useState(false);
   const [customRunResult, setCustomRunResult] =
@@ -73,6 +93,20 @@ export function App() {
   const [manifestCheck, setManifestCheck] =
     useState<VerifyManifestResult | null>(null);
   const [isVerifyingManifest, setIsVerifyingManifest] = useState(false);
+
+  // Apply theme attribute to documentElement and persist in localStorage
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      window.localStorage.setItem('verimodern-theme', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -137,14 +171,11 @@ export function App() {
     [modules, resetModuleTransientState]
   );
 
-  const handleSelectFunction = useCallback(
-    (name: string) => {
-      setActiveFunctionName(name);
-      setOptimizeResult(null);
-      setShowOptimized(false);
-    },
-    []
-  );
+  const handleSelectFunction = useCallback((name: string) => {
+    setActiveFunctionName(name);
+    setOptimizeResult(null);
+    setShowOptimized(false);
+  }, []);
 
   const runStagedVerification = useCallback(
     (mod: VerifiedModule) => {
@@ -191,15 +222,12 @@ export function App() {
         setDisplayPassCount(count);
         if (count >= failAt) {
           window.clearInterval(iv1);
-          // Stage 2: counterexample caught (crimson)
           setPhase('counterexample_caught');
 
           const tPatch = window.setTimeout(() => {
-            // Stage 3: amber Retry 1 patching
             setPhase('patching');
 
             const tVerify = window.setTimeout(() => {
-              // Stage 4: re-run differential checks cleanly to 50/50
               setPhase('verifying_patch');
               let repairedCount = 0;
               const iv2 = window.setInterval(() => {
@@ -223,6 +251,23 @@ export function App() {
     [clearTimers]
   );
 
+  const handleLoadPayrollDemo = useCallback(() => {
+    const payroll = modules['payroll_tax.c'];
+    if (payroll) {
+      setActiveModuleName('payroll_tax.c');
+      setActiveFunctionName(payroll.functions[0]?.name ?? '');
+      resetModuleTransientState(payroll);
+      setView('workspace');
+      // Subtle brief handoff so view switch settles before staged animation plays
+      const t = window.setTimeout(() => {
+        runStagedVerification(payroll);
+      }, 220);
+      timersRef.current.push(t);
+    } else {
+      setView('workspace');
+    }
+  }, [modules, resetModuleTransientState, runStagedVerification]);
+
   const handleUploadFile = useCallback(
     async (file: File) => {
       const content = await file.text();
@@ -237,6 +282,7 @@ export function App() {
       );
       setActiveModuleName(analyzed.module);
       setActiveFunctionName(analyzed.functions[0]?.name ?? '');
+      setView('workspace');
       runStagedVerification(analyzed);
     },
     [runStagedVerification]
@@ -263,7 +309,10 @@ export function App() {
     setIsOptimizing(true);
     try {
       await new Promise((r) => window.setTimeout(r, 420));
-      const result = await optimizeFunction(activeModule.module, activeFunction);
+      const result = await optimizeFunction(
+        activeModule.module,
+        activeFunction
+      );
       setIsLocalDemo(result.source === 'local_demo');
       setOptimizeResult(result);
       if (result.optimization_verified && result.optimized_code) {
@@ -308,117 +357,160 @@ export function App() {
     triggerManifestDownload(activeManifest, isTampered);
   }, [activeManifest, isTampered]);
 
-  if (!activeModule || !activeFunction) {
-    return (
-      <div className="h-screen w-screen empty-dot-grid flex items-center justify-center text-[#A1A1AA] font-mono text-xs">
-        No legacy C module loaded.
-      </div>
-    );
-  }
-
   return (
-    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#09090B] text-[#FAFAFA]">
-      {/* Top Command Bar (48px) */}
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
+      {/* Top Navigation Bar (48px) */}
       <TopCommandBar
+        view={view}
+        onChangeView={setView}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         moduleNames={moduleOrder}
         activeModule={activeModuleName}
         onSelectModule={handleSelectModule}
         onUploadFile={handleUploadFile}
-        onRunVerification={() => runStagedVerification(activeModule)}
+        onRunVerification={() =>
+          activeModule && runStagedVerification(activeModule)
+        }
         isRunning={isRunning}
         engineerMode={engineerMode}
         onToggleEngineerMode={() => setEngineerMode((prev) => !prev)}
       />
 
-      {/* 3-Column Docked Desktop Workspace */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Left Pane (180px fixed, collapsible) */}
-        <LeftPane
-          functions={activeModule.functions}
-          activeFunctionName={activeFunction.name}
-          onSelectFunction={handleSelectFunction}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-        />
-
-        {/* Center Pane (flex-1) */}
-        <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[#09090B]">
-          <ExecutiveTrustStrip
-            module={activeModule}
-            scrubbedSecrets={activeModule.scrubbed_secrets}
-          />
-
-          <MonacoSplitViewer
-            cCode={activeModule.c_code}
-            pythonCode={activeModule.python_code}
-            optimizedCode={
-              optimizeResult?.optimized_code ?? activeModule.optimized_code
-            }
-            showOptimized={showOptimized}
-            onToggleOptimized={setShowOptimized}
-            lineMap={activeModule.line_map}
-            isAutoFixed={activeFunction.status === 'Auto-Fixed'}
-            hasOptimized={Boolean(
-              optimizeResult?.optimization_verified &&
-                (optimizeResult?.optimized_code ?? activeModule.optimized_code)
-            )}
-          />
-
-          <AnimatePresence>
-            {engineerMode && (
-              <EngineerDrawer
-                module={activeModule}
-                activeManifest={activeManifest}
-                isLocalDemo={isLocalDemo}
+      {/* Main Content Area: Home vs Workspace */}
+      <AnimatePresence mode="wait">
+        {view === 'home' ? (
+          <motion.div
+            key="view-home"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <HomePage
+              onOpenWorkspace={() => setView('workspace')}
+              onLoadPayrollDemo={handleLoadPayrollDemo}
+            />
+          </motion.div>
+        ) : !activeModule || !activeFunction ? (
+          <motion.div
+            key="view-empty"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: EASE }}
+            className="flex-1 empty-dot-grid flex items-center justify-center text-[var(--text-secondary)] font-mono text-xs"
+          >
+            No legacy C module loaded.
+          </motion.div>
+        ) : (
+          <motion.div
+            key="view-workspace"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.2, ease: EASE }}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            {/* 3-Column Docked Desktop Workspace */}
+            <div className="flex-1 min-h-0 flex overflow-hidden">
+              {/* Left Pane (180px fixed, collapsible) */}
+              <LeftPane
+                functions={activeModule.functions}
+                activeFunctionName={activeFunction.name}
+                onSelectFunction={handleSelectFunction}
+                collapsed={sidebarCollapsed}
+                onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
               />
-            )}
-          </AnimatePresence>
-        </main>
 
-        {/* Right Pane (340px fixed, 3 clean tabs) */}
-        <RightPane
-          module={activeModule}
-          fn={activeFunction}
-          parameters={parameters}
-          phase={phase}
-          displayPassCount={displayPassCount}
-          customInputs={customInputs}
-          onChangeCustomInput={(name, value) =>
-            setCustomInputs((prev) => ({ ...prev, [name]: value }))
-          }
-          onRunCustomInput={handleRunCustomInput}
-          customRunResult={customRunResult}
-          isCustomRunning={isCustomRunning}
-          onRunOptimize={handleRunOptimize}
-          isOptimizing={isOptimizing}
-          optimizeResult={optimizeResult}
-          activeManifest={activeManifest}
-          isTampered={isTampered}
-          manifestCheck={manifestCheck}
-          isVerifyingManifest={isVerifyingManifest}
-          onDownloadManifest={handleDownloadManifest}
-          onVerifyManifest={handleVerifyManifest}
-          onSimulateTamper={handleSimulateTamper}
-          onRestoreManifest={handleRestoreManifest}
-        />
-      </div>
+              {/* Center Pane (flex-1) */}
+              <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
+                <ExecutiveTrustStrip
+                  module={activeModule}
+                  scrubbedSecrets={activeModule.scrubbed_secrets}
+                />
 
-      {/* Whisper-Thin Status Footer (24px) */}
-      <footer className="h-[24px] shrink-0 border-t border-[#222228] bg-[#0D0D10] px-3 flex items-center justify-between text-[10px] font-mono text-[#71717A] select-none">
-        <div className="flex items-center gap-2">
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              isLocalDemo ? 'bg-[#71717A]' : 'bg-[#10B981]'
-            }`}
-          />
-          <span>
-            {isLocalDemo ? 'Local demo mode' : 'Connected to live API'}
-          </span>
-        </div>
-        <span>
-          {activeModule.module} · {activeFunction.name}()
-        </span>
-      </footer>
+                <MonacoSplitViewer
+                  theme={theme}
+                  cCode={activeModule.c_code}
+                  pythonCode={activeModule.python_code}
+                  optimizedCode={
+                    optimizeResult?.optimized_code ??
+                    activeModule.optimized_code
+                  }
+                  showOptimized={showOptimized}
+                  onToggleOptimized={setShowOptimized}
+                  lineMap={activeModule.line_map}
+                  isAutoFixed={activeFunction.status === 'Auto-Fixed'}
+                  hasOptimized={Boolean(
+                    optimizeResult?.optimization_verified &&
+                      (optimizeResult?.optimized_code ??
+                        activeModule.optimized_code)
+                  )}
+                />
+
+                <AnimatePresence>
+                  {engineerMode && (
+                    <EngineerDrawer
+                      module={activeModule}
+                      activeManifest={activeManifest}
+                      isLocalDemo={isLocalDemo}
+                    />
+                  )}
+                </AnimatePresence>
+              </main>
+
+              {/* Right Pane (340px fixed, 3 clean tabs) */}
+              <RightPane
+                module={activeModule}
+                fn={activeFunction}
+                parameters={parameters}
+                phase={phase}
+                displayPassCount={displayPassCount}
+                customInputs={customInputs}
+                onChangeCustomInput={(name, value) =>
+                  setCustomInputs((prev) => ({ ...prev, [name]: value }))
+                }
+                onRunCustomInput={handleRunCustomInput}
+                customRunResult={customRunResult}
+                isCustomRunning={isCustomRunning}
+                onRunOptimize={handleRunOptimize}
+                isOptimizing={isOptimizing}
+                optimizeResult={optimizeResult}
+                activeManifest={activeManifest}
+                isTampered={isTampered}
+                manifestCheck={manifestCheck}
+                isVerifyingManifest={isVerifyingManifest}
+                onDownloadManifest={handleDownloadManifest}
+                onVerifyManifest={handleVerifyManifest}
+                onSimulateTamper={handleSimulateTamper}
+                onRestoreManifest={handleRestoreManifest}
+              />
+            </div>
+
+            {/* Whisper-Thin Status Footer (24px) */}
+            <footer className="h-[24px] shrink-0 border-t border-[var(--border)] bg-[var(--bg-surface-alt)] px-3 flex items-center justify-between text-[10px] font-mono text-[var(--text-muted)] select-none transition-colors duration-200">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{
+                    backgroundColor: isLocalDemo
+                      ? 'var(--text-muted)'
+                      : 'var(--accent)',
+                  }}
+                />
+                <span>
+                  {isLocalDemo ? 'Local demo mode' : 'Connected to live API'}
+                </span>
+              </div>
+              <span>
+                {activeModule.module} · {activeFunction.name}()
+              </span>
+            </footer>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

@@ -2,6 +2,85 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #09090B;
+  --bg-surface: #111114;
+  --bg-surface-alt: #0D0D10;
+  --bg-elevated: #18181B;
+  --bg-elevated-hover: #222228;
+  --border: #222228;
+  --border-strong: #2E2E36;
+  --text-primary: #F4F4F5;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+
+  --accent: #10B981;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-soft-hover: rgba(16, 185, 129, 0.2);
+  --accent-border: rgba(16, 185, 129, 0.35);
+
+  --amber: #F59E0B;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.35);
+
+  --crimson: #EF4444;
+  --crimson-soft: rgba(239, 68, 68, 0.12);
+  --crimson-soft-hover: rgba(239, 68, 68, 0.2);
+  --crimson-border: rgba(239, 68, 68, 0.4);
+
+  --btn-primary-bg: #FAFAFA;
+  --btn-primary-hover: #E4E4E7;
+  --btn-primary-text: #09090B;
+
+  --scrollbar-thumb: #27272A;
+  --scrollbar-thumb-hover: #3F3F46;
+  --dot-color: rgba(255, 255, 255, 0.06);
+  --sweep-color: rgba(16, 185, 129, 0.65);
+  --py-active-bg: rgba(255, 255, 255, 0.045);
+  --py-active-gutter: #F4F4F5;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #FAFAFA;
+  --bg-surface: #FFFFFF;
+  --bg-surface-alt: #F4F4F5;
+  --bg-elevated: #F4F4F5;
+  --bg-elevated-hover: #E4E4E7;
+  --border: #E4E4E7;
+  --border-strong: #D4D4D8;
+  --text-primary: #09090B;
+  --text-secondary: #52525B;
+  --text-muted: #71717A;
+
+  --accent: #059669;
+  --accent-soft: rgba(5, 150, 105, 0.1);
+  --accent-soft-hover: rgba(5, 150, 105, 0.16);
+  --accent-border: rgba(5, 150, 105, 0.32);
+
+  --amber: #B45309;
+  --amber-soft: rgba(217, 119, 6, 0.1);
+  --amber-border: rgba(217, 119, 6, 0.32);
+
+  --crimson: #DC2626;
+  --crimson-soft: rgba(220, 38, 38, 0.08);
+  --crimson-soft-hover: rgba(220, 38, 38, 0.14);
+  --crimson-border: rgba(220, 38, 38, 0.3);
+
+  --btn-primary-bg: #09090B;
+  --btn-primary-hover: #27272A;
+  --btn-primary-text: #FAFAFA;
+
+  --scrollbar-thumb: #D4D4D8;
+  --scrollbar-thumb-hover: #A1A1AA;
+  --dot-color: rgba(9, 9, 11, 0.06);
+  --sweep-color: rgba(5, 150, 105, 0.6);
+  --py-active-bg: rgba(9, 9, 11, 0.045);
+  --py-active-gutter: #09090B;
+}
+
 @layer base {
   html,
   body,
@@ -11,9 +90,16 @@
     margin: 0;
     padding: 0;
     overflow: hidden;
-    background-color: #09090B;
-    color: #FAFAFA;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+    transition: background-color 200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      color 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--text-primary);
   }
 
   .tabular-nums {
@@ -21,14 +107,43 @@
   }
 }
 
-/* Subtle 24px matte dot grid used on empty states only */
-.empty-dot-grid {
-  background-color: #09090B;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+/* Architectural hairline dot grid (adapts to Dark & Light) */
+.home-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
-/* Minimal dark scrollbar for docked panes */
+.empty-dot-grid {
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Restrained horizontal progress sweep along the 4-stage pipeline */
+@keyframes pipelineSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.pipeline-sweep-bar {
+  animation: pipelineSweep 4.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-sweep-bar {
+    animation: none;
+    transform: translateX(0);
+    width: 100%;
+    opacity: 0.4;
+  }
+}
+
+/* Minimal scrollbar adapting to theme */
 .studio-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -39,38 +154,38 @@
 }
 
 .studio-scroll::-webkit-scrollbar-thumb {
-  background: #222228;
+  background: var(--scrollbar-thumb);
   border-radius: 3px;
 }
 
 .studio-scroll::-webkit-scrollbar-thumb:hover {
-  background: #32323A;
+  background: var(--scrollbar-thumb-hover);
 }
 
-/* Monaco interactive line-map highlights */
+/* Monaco interactive line-map highlights (Dark + Light compatible) */
 .vm-c-line-highlight-amber {
-  background-color: rgba(245, 158, 11, 0.12) !important;
+  background-color: var(--amber-soft) !important;
 }
 
 .vm-c-gutter-highlight-amber {
-  border-left: 2px solid #F59E0B !important;
+  border-left: 2px solid var(--amber) !important;
   margin-left: 2px;
 }
 
 .vm-c-line-highlight-emerald {
-  background-color: rgba(16, 185, 129, 0.12) !important;
+  background-color: var(--accent-soft) !important;
 }
 
 .vm-c-gutter-highlight-emerald {
-  border-left: 2px solid #10B981 !important;
+  border-left: 2px solid var(--accent) !important;
   margin-left: 2px;
 }
 
 .vm-py-line-active {
-  background-color: rgba(255, 255, 255, 0.045) !important;
+  background-color: var(--py-active-bg) !important;
 }
 
 .vm-py-gutter-active {
-  border-left: 2px solid #FAFAFA !important;
+  border-left: 2px solid var(--py-active-gutter) !important;
   margin-left: 2px;
 }
