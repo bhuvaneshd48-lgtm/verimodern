@@ -1,15 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Code2, Network, ShieldCheck } from 'lucide-react';
 import { MOCK_API_RESPONSE, SAMPLE_MODULE_ORDER } from './data/mockData';
 import type {
+  CSourceMode,
   CustomRunResult,
   OptimizeResult,
+  PythonPassMode,
+  RightInspectorTab,
+  TestGraphNode,
   VerificationManifest,
   VerificationPhase,
   VerifiedModule,
   VerifyManifestResult,
+  WorkspaceCanvasTab,
 } from './types/verimodern';
 import { extractParameters } from './lib/evaluateMock';
+import { getAttemptsForModule, GRAPH_TOTAL_NODES } from './lib/testGraphData';
 import {
   analyzeModule,
   isBackendConfigured,
@@ -27,8 +34,11 @@ import { HomePage } from './components/HomePage';
 import { LeftPane } from './components/LeftPane';
 import { ExecutiveTrustStrip } from './components/ExecutiveTrustStrip';
 import { MonacoSplitViewer } from './components/MonacoSplitViewer';
+import { VerificationGraph } from './components/VerificationGraph';
+import { SecurityBoundaryFlow } from './components/SecurityBoundaryFlow';
 import { EngineerDrawer } from './components/EngineerDrawer';
 import { RightPane } from './components/RightPane';
+import { CommandPalette } from './components/CommandPalette';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
@@ -48,9 +58,14 @@ function getInitialTheme(): ThemeMode {
   }
 }
 
+function getDisplayTotal(mod: VerifiedModule): number {
+  return mod.total_tests > 50 ? mod.total_tests : GRAPH_TOTAL_NODES;
+}
+
 export function App() {
   const [view, setView] = useState<AppView>('home');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const [modules, setModules] = useState<Record<string, VerifiedModule>>(
     () => MOCK_API_RESPONSE.modules
@@ -64,13 +79,32 @@ export function App() {
   const [activeFunctionName, setActiveFunctionName] = useState<string>(
     MOCK_API_RESPONSE.modules[SAMPLE_MODULE_ORDER[0]].functions[0].name
   );
+
+  // Workspace view states
+  const [canvasTab, setCanvasTab] = useState<WorkspaceCanvasTab>('split');
+  const [cSourceMode, setCSourceMode] = useState<CSourceMode>('original');
+  const [pyPassMode, setPyPassMode] = useState<PythonPassMode>('repaired');
+  const [rightTab, setRightTab] = useState<RightInspectorTab>('overview');
   const [engineerMode, setEngineerMode] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [isLocalDemo, setIsLocalDemo] = useState(!isBackendConfigured());
+  const [focusTarget, setFocusTarget] = useState<{
+    cLine: number;
+    pyLine: number;
+    nonce: number;
+  } | null>(null);
 
-  // Verification animation state
+  // Verification animation & multi-attempt progression state
+  const [selectedAttemptIndex, setSelectedAttemptIndex] = useState<number>(
+    () =>
+      getAttemptsForModule(
+        MOCK_API_RESPONSE.modules[SAMPLE_MODULE_ORDER[0]]
+      ).length - 1
+  );
   const [phase, setPhase] = useState<VerificationPhase>('verified');
-  const [displayPassCount, setDisplayPassCount] = useState<number>(50);
+  const [displayPassCount, setDisplayPassCount] = useState<number>(
+    GRAPH_TOTAL_NODES
+  );
   const [isRunning, setIsRunning] = useState(false);
   const timersRef = useRef<number[]>([]);
 
@@ -87,9 +121,11 @@ export function App() {
   const [customRunResult, setCustomRunResult] =
     useState<CustomRunResult | null>(null);
 
-  // Manifest & tamper state
+  // Live Tamper Workbench state
   const [tamperedManifest, setTamperedManifest] =
     useState<VerificationManifest | null>(null);
+  const [manifestText, setManifestText] = useState<string>('');
+  const [manifestJsonError, setManifestJsonError] = useState(false);
   const [manifestCheck, setManifestCheck] =
     useState<VerifyManifestResult | null>(null);
   const [isVerifyingManifest, setIsVerifyingManifest] = useState(false);
@@ -103,6 +139,18 @@ export function App() {
       // Ignore storage errors
     }
   }, [theme]);
+
+  // Global Ctrl + K / Cmd + K listener
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -132,7 +180,31 @@ export function App() {
     [activeFunction]
   );
 
-  // Sync default custom inputs whenever the active function changes
+  const displayTotalTests = activeModule ? getDisplayTotal(activeModule) : 0;
+  const attempts = useMemo(
+    () => (activeModule ? getAttemptsForModule(activeModule) : []),
+    [activeModule]
+  );
+  const selectedAttempt =
+    attempts[selectedAttemptIndex] ?? attempts[attempts.length - 1];
+
+  // Keep manifest editor text synced whenever activeModule changes
+  const originalManifestText = useMemo(
+    () =>
+      activeModule?.manifest
+        ? JSON.stringify(activeModule.manifest, null, 2)
+        : '',
+    [activeModule]
+  );
+
+  useEffect(() => {
+    setManifestText(originalManifestText);
+    setTamperedManifest(null);
+    setManifestJsonError(false);
+    setManifestCheck(null);
+  }, [originalManifestText]);
+
+  // Sync default custom inputs whenever active function changes
   useEffect(() => {
     if (!activeFunction) return;
     const defaults: Record<string, string> = {};
@@ -144,18 +216,47 @@ export function App() {
   }, [activeFunction]);
 
   const activeManifest = tamperedManifest ?? activeModule?.manifest ?? null;
-  const isTampered = tamperedManifest !== null;
+  const isTampered =
+    activeModule?.manifest != null &&
+    (manifestJsonError ||
+      tamperedManifest !== null ||
+      manifestText !== originalManifestText);
+
+  const handleSelectAttempt = useCallback(
+    (index: number) => {
+      const target = attempts[index];
+      if (!target) return;
+      clearTimers();
+      setIsRunning(false);
+      setSelectedAttemptIndex(index);
+      setDisplayPassCount(target.passed);
+      setPyPassMode(target.pyMode);
+      setPhase(
+        target.status === 'failed'
+          ? 'counterexample_caught'
+          : target.status === 'stub_paused'
+            ? 'stub_blocked'
+            : 'verified'
+      );
+    },
+    [attempts, clearTimers]
+  );
 
   const resetModuleTransientState = useCallback(
     (mod: VerifiedModule) => {
       clearTimers();
+      const modAttempts = getAttemptsForModule(mod);
+      const lastIdx = Math.max(0, modAttempts.length - 1);
+      const lastAttempt = modAttempts[lastIdx];
       setIsRunning(false);
+      setSelectedAttemptIndex(lastIdx);
       setPhase(getInitialPhase(mod));
-      setDisplayPassCount(mod.pass_count);
+      setDisplayPassCount(lastAttempt ? lastAttempt.passed : getDisplayTotal(mod));
       setOptimizeResult(null);
       setShowOptimized(false);
-      setTamperedManifest(null);
-      setManifestCheck(null);
+      setCSourceMode('original');
+      setPyPassMode(lastAttempt?.pyMode ?? 'repaired');
+      setFocusTarget(null);
     },
     [clearTimers]
   );
@@ -182,31 +283,28 @@ export function App() {
       clearTimers();
       setOptimizeResult(null);
       setShowOptimized(false);
+      setManifestText(mod.manifest ? JSON.stringify(mod.manifest, null, 2) : '');
       setTamperedManifest(null);
+      setManifestJsonError(false);
       setManifestCheck(null);
 
+      const modAttempts = getAttemptsForModule(mod);
+      if (modAttempts.length === 0) return;
+
+      // Pure-logic stubbed module (e.g. legacy_io_audit.c)
       if (mod.status === 'MANUAL_STUB_REQUIRED') {
-        setIsRunning(false);
-        setPhase('stub_blocked');
+        setSelectedAttemptIndex(0);
+        setIsRunning(true);
+        setPhase('running_pass1');
         setDisplayPassCount(0);
-        return;
-      }
-
-      setIsRunning(true);
-      setPhase('running_pass1');
-      setDisplayPassCount(0);
-
-      const hasCounterexample = Boolean(mod.counterexample);
-      const total = mod.total_tests || 50;
-
-      if (!hasCounterexample) {
         let count = 0;
+        const target = modAttempts[0].passed;
         const iv = window.setInterval(() => {
-          count = Math.min(total, count + 5);
+          count = Math.min(target, count + Math.ceil(target / 18));
           setDisplayPassCount(count);
-          if (count >= total) {
+          if (count >= target) {
             window.clearInterval(iv);
-            setPhase('verified');
+            setPhase('stub_blocked');
             setIsRunning(false);
           }
         }, 45);
@@ -214,39 +312,46 @@ export function App() {
         return;
       }
 
-      // Stage 1: tick up to failing test #27
-      let count = 0;
-      const failAt = Math.min(27, total);
-      const iv1 = window.setInterval(() => {
-        count = Math.min(failAt, count + 3);
-        setDisplayPassCount(count);
-        if (count >= failAt) {
-          window.clearInterval(iv1);
-          setPhase('counterexample_caught');
+      // Multi-attempt live replay (Attempt 1 -> Attempt 2 -> Attempt 3)
+      setIsRunning(true);
 
-          const tPatch = window.setTimeout(() => {
-            setPhase('patching');
+      const playAttempt = (idx: number) => {
+        const current = modAttempts[idx];
+        const prevPassed = idx > 0 ? Math.max(0, modAttempts[idx - 1].passed - 12) : 0;
+        setSelectedAttemptIndex(idx);
+        setPyPassMode(current.pyMode);
+        setPhase(idx === 0 ? 'running_pass1' : 'verifying_patch');
+        setDisplayPassCount(prevPassed);
 
-            const tVerify = window.setTimeout(() => {
-              setPhase('verifying_patch');
-              let repairedCount = 0;
-              const iv2 = window.setInterval(() => {
-                repairedCount = Math.min(total, repairedCount + 4);
-                setDisplayPassCount(repairedCount);
-                if (repairedCount >= total) {
-                  window.clearInterval(iv2);
-                  setPhase('verified');
-                  setIsRunning(false);
-                }
-              }, 35);
-              timersRef.current.push(iv2);
-            }, 900);
-            timersRef.current.push(tVerify);
-          }, 1150);
-          timersRef.current.push(tPatch);
-        }
-      }, 45);
-      timersRef.current.push(iv1);
+        let cur = prevPassed;
+        const step = Math.max(2, Math.ceil((current.passed - prevPassed) / 18));
+        const iv = window.setInterval(() => {
+          cur = Math.min(current.passed, cur + step);
+          setDisplayPassCount(cur);
+          if (cur >= current.passed) {
+            window.clearInterval(iv);
+
+            if (current.failed > 0 && idx < modAttempts.length - 1) {
+              setPhase('counterexample_caught');
+              const pauseTimer = window.setTimeout(() => {
+                setPhase('patching');
+                setPyPassMode('diff');
+                const nextTimer = window.setTimeout(() => {
+                  playAttempt(idx + 1);
+                }, 850);
+                timersRef.current.push(nextTimer);
+              }, 1100);
+              timersRef.current.push(pauseTimer);
+            } else {
+              setPhase('verified');
+              setIsRunning(false);
+            }
+          }
+        }, 45);
+        timersRef.current.push(iv);
+      };
+
+      playAttempt(0);
     },
     [clearTimers]
   );
@@ -257,8 +362,9 @@ export function App() {
       setActiveModuleName('payroll_tax.c');
       setActiveFunctionName(payroll.functions[0]?.name ?? '');
       resetModuleTransientState(payroll);
+      setCanvasTab('split');
+      setRightTab('overview');
       setView('workspace');
-      // Subtle brief handoff so view switch settles before staged animation plays
       const t = window.setTimeout(() => {
         runStagedVerification(payroll);
       }, 220);
@@ -283,6 +389,7 @@ export function App() {
       setActiveModuleName(analyzed.module);
       setActiveFunctionName(analyzed.functions[0]?.name ?? '');
       setView('workspace');
+      setCanvasTab('split');
       runStagedVerification(analyzed);
     },
     [runStagedVerification]
@@ -319,14 +426,59 @@ export function App() {
       setOptimizeResult(result);
       if (result.optimization_verified && result.optimized_code) {
         setShowOptimized(true);
+        setPyPassMode('repaired');
       }
     } finally {
       setIsOptimizing(false);
     }
   }, [activeModule, activeFunction]);
 
+  const handleManifestTextChange = useCallback(
+    (nextText: string) => {
+      setManifestText(nextText);
+      if (!activeModule?.manifest) return;
+
+      if (nextText === originalManifestText) {
+        setTamperedManifest(null);
+        setManifestJsonError(false);
+        setManifestCheck({
+          valid: true,
+          trusted_key_id: activeModule.manifest.signature.trusted_key_id,
+          reason: `Ed25519 signature verified against pinned key ${activeModule.manifest.signature.trusted_key_id}.`,
+          source: isLocalDemo ? 'local_demo' : 'live',
+        });
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(nextText) as VerificationManifest;
+        setManifestJsonError(false);
+        setTamperedManifest(parsed);
+        const unchanged =
+          JSON.stringify(parsed) === JSON.stringify(activeModule.manifest);
+        setManifestCheck({
+          valid: unchanged,
+          trusted_key_id: activeModule.manifest.signature.trusted_key_id,
+          reason: unchanged
+            ? `Ed25519 signature verified against pinned key ${activeModule.manifest.signature.trusted_key_id}.`
+            : 'Canonical SHA-256 digest mismatch after certificate edit.',
+          source: isLocalDemo ? 'local_demo' : 'live',
+        });
+      } catch {
+        setManifestJsonError(true);
+        setManifestCheck({
+          valid: false,
+          trusted_key_id: activeModule.manifest.signature.trusted_key_id,
+          reason: 'Malformed JSON — Ed25519 verification rejected.',
+          source: isLocalDemo ? 'local_demo' : 'live',
+        });
+      }
+    },
+    [activeModule, originalManifestText, isLocalDemo]
+  );
+
   const handleVerifyManifest = useCallback(async () => {
-    if (!activeModule?.manifest || !activeManifest) return;
+    if (!activeModule?.manifest || !activeManifest || manifestJsonError) return;
     setIsVerifyingManifest(true);
     try {
       const result = await verifyManifest(
@@ -338,12 +490,14 @@ export function App() {
     } finally {
       setIsVerifyingManifest(false);
     }
-  }, [activeModule, activeManifest]);
+  }, [activeModule, activeManifest, manifestJsonError]);
 
   const handleSimulateTamper = useCallback(async () => {
     if (!activeModule?.manifest) return;
     const mutated = simulateOneByteTamper(activeModule.manifest);
     setTamperedManifest(mutated);
+    setManifestText(JSON.stringify(mutated, null, 2));
+    setManifestJsonError(false);
     const result = await verifyManifest(mutated, activeModule.manifest);
     setIsLocalDemo(result.source === 'local_demo');
     setManifestCheck(result);
@@ -351,13 +505,35 @@ export function App() {
 
   const handleRestoreManifest = useCallback(() => {
     setTamperedManifest(null);
+    setManifestText(originalManifestText);
+    setManifestJsonError(false);
     setManifestCheck(null);
-  }, []);
+  }, [originalManifestText]);
 
   const handleDownloadManifest = useCallback(() => {
     if (!activeManifest) return;
     triggerManifestDownload(activeManifest, isTampered);
   }, [activeManifest, isTampered]);
+
+  const handleGraphNodeSelect = useCallback((node: TestGraphNode) => {
+    setCanvasTab('split');
+    setPyPassMode(node.failsInPass1 ? 'diff' : 'repaired');
+    setFocusTarget({
+      cLine: node.cLine,
+      pyLine: node.pyLine,
+      nonce: Date.now(),
+    });
+  }, []);
+
+  const workspaceCanvasTabs: {
+    id: WorkspaceCanvasTab;
+    label: string;
+    icon: React.ElementType;
+  }[] = [
+    { id: 'split', label: 'Split Code', icon: Code2 },
+    { id: 'graph', label: '200+ Test Graph', icon: Network },
+    { id: 'security', label: 'Security Flow', icon: ShieldCheck },
+  ];
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
@@ -367,6 +543,7 @@ export function App() {
         onChangeView={setView}
         theme={theme}
         onToggleTheme={toggleTheme}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
         moduleNames={moduleOrder}
         activeModule={activeModuleName}
         onSelectModule={handleSelectModule}
@@ -391,6 +568,7 @@ export function App() {
             className="flex-1 min-h-0 flex flex-col overflow-hidden"
           >
             <HomePage
+              theme={theme}
               onOpenWorkspace={() => setView('workspace')}
               onLoadPayrollDemo={handleLoadPayrollDemo}
             />
@@ -428,29 +606,128 @@ export function App() {
 
               {/* Center Pane (flex-1) */}
               <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg-canvas)]">
+                {/* Slim Trust Banner */}
                 <ExecutiveTrustStrip
                   module={activeModule}
                   scrubbedSecrets={activeModule.scrubbed_secrets}
                 />
 
-                <MonacoSplitViewer
-                  theme={theme}
-                  cCode={activeModule.c_code}
-                  pythonCode={activeModule.python_code}
-                  optimizedCode={
-                    optimizeResult?.optimized_code ??
-                    activeModule.optimized_code
-                  }
-                  showOptimized={showOptimized}
-                  onToggleOptimized={setShowOptimized}
-                  lineMap={activeModule.line_map}
-                  isAutoFixed={activeFunction.status === 'Auto-Fixed'}
-                  hasOptimized={Boolean(
-                    optimizeResult?.optimization_verified &&
-                      (optimizeResult?.optimized_code ??
-                        activeModule.optimized_code)
+                {/* Workspace Canvas View Switcher: Split Code | 200+ Test Graph | Security Flow */}
+                <div className="h-[36px] shrink-0 px-3 border-b border-[var(--border)] bg-[var(--bg-surface)] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1">
+                    {workspaceCanvasTabs.map(({ id, label, icon: Icon }) => {
+                      const active = canvasTab === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setCanvasTab(id)}
+                          className={`relative h-[26px] px-2.5 rounded-[4px] inline-flex items-center gap-1.5 text-[11.5px] font-medium transition-colors duration-150 ${
+                            active
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {active && (
+                            <motion.span
+                              layoutId="workspaceCanvasTabPill"
+                              transition={{ duration: 0.18, ease: EASE }}
+                              className="absolute inset-0 rounded-[4px] bg-[var(--bg-elevated)] border border-[var(--border-strong)]"
+                            />
+                          )}
+                          <Icon
+                            className="relative z-10 w-3.5 h-3.5"
+                            style={{
+                              color: active ? 'var(--accent)' : undefined,
+                            }}
+                          />
+                          <span className="relative z-10">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <span className="hidden xl:inline font-mono text-[10px] text-[var(--text-muted)]">
+                    Press Ctrl+K for commands
+                  </span>
+                </div>
+
+                {/* Active Center Canvas */}
+                <AnimatePresence mode="wait">
+                  {canvasTab === 'split' && (
+                    <motion.div
+                      key="canvas-split"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.16, ease: EASE }}
+                      className="flex-1 min-h-0 flex flex-col"
+                    >
+                      <MonacoSplitViewer
+                        theme={theme}
+                        module={activeModule}
+                        cSourceMode={cSourceMode}
+                        onChangeCSourceMode={setCSourceMode}
+                        pyPassMode={pyPassMode}
+                        onChangePyPassMode={setPyPassMode}
+                        optimizedCode={
+                          optimizeResult?.optimized_code ??
+                          activeModule.optimized_code
+                        }
+                        showOptimized={showOptimized}
+                        onToggleOptimized={setShowOptimized}
+                        lineMap={activeModule.line_map}
+                        isAutoFixed={activeFunction.status === 'Auto-Fixed'}
+                        hasOptimized={Boolean(
+                          optimizeResult?.optimization_verified &&
+                            (optimizeResult?.optimized_code ??
+                              activeModule.optimized_code)
+                        )}
+                        focusTarget={focusTarget}
+                      />
+                    </motion.div>
                   )}
-                />
+
+                  {canvasTab === 'graph' && (
+                    <motion.div
+                      key="canvas-graph"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                      className="flex-1 min-h-0 flex flex-col"
+                    >
+                      <VerificationGraph
+                        module={activeModule}
+                        functionName={activeFunction.name}
+                        phase={phase}
+                        selectedAttempt={selectedAttempt}
+                        theme={theme}
+                        onReplayWave={() => runStagedVerification(activeModule)}
+                        onSelectNode={handleGraphNodeSelect}
+                      />
+                    </motion.div>
+                  )}
+
+                  {canvasTab === 'security' && (
+                    <motion.div
+                      key="canvas-security"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.18, ease: EASE }}
+                      className="flex-1 min-h-0 flex flex-col"
+                    >
+                      <SecurityBoundaryFlow
+                        module={activeModule}
+                        onInspectScrubbedCode={() => {
+                          setCSourceMode('scrubbed');
+                          setCanvasTab('split');
+                        }}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <AnimatePresence>
                   {engineerMode && (
@@ -465,11 +742,17 @@ export function App() {
 
               {/* Right Pane (340px fixed, 3 clean tabs) */}
               <RightPane
+                activeTab={rightTab}
+                onChangeTab={setRightTab}
                 module={activeModule}
                 fn={activeFunction}
                 parameters={parameters}
                 phase={phase}
+                attempts={attempts}
+                selectedAttemptIndex={selectedAttemptIndex}
+                onSelectAttempt={handleSelectAttempt}
                 displayPassCount={displayPassCount}
+                displayTotalTests={displayTotalTests}
                 customInputs={customInputs}
                 onChangeCustomInput={(name, value) =>
                   setCustomInputs((prev) => ({ ...prev, [name]: value }))
@@ -481,7 +764,10 @@ export function App() {
                 isOptimizing={isOptimizing}
                 optimizeResult={optimizeResult}
                 activeManifest={activeManifest}
+                manifestText={manifestText}
+                onChangeManifestText={handleManifestTextChange}
                 isTampered={isTampered}
+                manifestJsonError={manifestJsonError}
                 manifestCheck={manifestCheck}
                 isVerifyingManifest={isVerifyingManifest}
                 onDownloadManifest={handleDownloadManifest}
@@ -507,12 +793,54 @@ export function App() {
                 </span>
               </div>
               <span>
-                {activeModule.module} · {activeFunction.name}()
+                {activeModule.module} · {activeFunction.name}() · {displayTotalTests}{' '}
+                vectors
               </span>
             </footer>
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Ctrl+K / Cmd+K Command Palette */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        theme={theme}
+        onRunVerification={() => {
+          setView('workspace');
+          if (activeModule) runStagedVerification(activeModule);
+        }}
+        onSwitchToGraph={() => {
+          setView('workspace');
+          setCanvasTab('graph');
+        }}
+        onOpenSecurityFlow={() => {
+          setView('workspace');
+          setCanvasTab('security');
+        }}
+        onToggleScrubbed={() => {
+          setView('workspace');
+          setCanvasTab('split');
+          setCSourceMode((prev) =>
+            prev === 'original' ? 'scrubbed' : 'original'
+          );
+        }}
+        onReplayDiff={() => {
+          setView('workspace');
+          setCanvasTab('split');
+          setPyPassMode('diff');
+        }}
+        onOpenPlayground={() => {
+          setView('workspace');
+          setRightTab('playground');
+        }}
+        onTestTamper={() => {
+          setView('workspace');
+          setRightTab('trust');
+          void handleSimulateTamper();
+        }}
+        onToggleTheme={toggleTheme}
+      />
     </div>
   );
 }

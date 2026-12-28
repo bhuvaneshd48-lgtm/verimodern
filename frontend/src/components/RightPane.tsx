@@ -13,11 +13,13 @@ import {
   Loader2,
   Play,
   XCircle,
+  Pencil,
 } from 'lucide-react';
 import type {
   CustomRunResult,
   FunctionParameter,
   OptimizeResult,
+  RightInspectorTab,
   VerificationManifest,
   VerificationPhase,
   VerifiedFunction,
@@ -25,17 +27,22 @@ import type {
   VerifyManifestResult,
 } from '../types/verimodern';
 import { truncateHash } from '../lib/crypto';
-
-type InspectorTab = 'overview' | 'playground' | 'trust';
+import type { VerificationAttempt } from '../lib/testGraphData';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
 interface RightPaneProps {
+  activeTab: RightInspectorTab;
+  onChangeTab: (tab: RightInspectorTab) => void;
   module: VerifiedModule;
   fn: VerifiedFunction;
   parameters: FunctionParameter[];
   phase: VerificationPhase;
+  attempts: VerificationAttempt[];
+  selectedAttemptIndex: number;
+  onSelectAttempt: (index: number) => void;
   displayPassCount: number;
+  displayTotalTests: number;
   customInputs: Record<string, string>;
   onChangeCustomInput: (name: string, value: string) => void;
   onRunCustomInput: () => void;
@@ -45,7 +52,10 @@ interface RightPaneProps {
   isOptimizing: boolean;
   optimizeResult: OptimizeResult | null;
   activeManifest: VerificationManifest | null;
+  manifestText: string;
+  onChangeManifestText: (nextText: string) => void;
   isTampered: boolean;
+  manifestJsonError: boolean;
   manifestCheck: VerifyManifestResult | null;
   isVerifyingManifest: boolean;
   onDownloadManifest: () => void;
@@ -55,11 +65,17 @@ interface RightPaneProps {
 }
 
 export const RightPane: React.FC<RightPaneProps> = ({
+  activeTab,
+  onChangeTab,
   module,
   fn,
   parameters,
   phase,
+  attempts,
+  selectedAttemptIndex,
+  onSelectAttempt,
   displayPassCount,
+  displayTotalTests,
   customInputs,
   onChangeCustomInput,
   onRunCustomInput,
@@ -69,7 +85,10 @@ export const RightPane: React.FC<RightPaneProps> = ({
   isOptimizing,
   optimizeResult,
   activeManifest,
+  manifestText,
+  onChangeManifestText,
   isTampered,
+  manifestJsonError,
   manifestCheck,
   isVerifyingManifest,
   onDownloadManifest,
@@ -77,22 +96,16 @@ export const RightPane: React.FC<RightPaneProps> = ({
   onSimulateTamper,
   onRestoreManifest,
 }) => {
-  const [activeTab, setActiveTab] = useState<InspectorTab>('overview');
   const [copiedHash, setCopiedHash] = useState(false);
 
   useEffect(() => {
     setCopiedHash(false);
   }, [module.module]);
 
-  useEffect(() => {
-    if (phase === 'running_pass1') {
-      setActiveTab('overview');
-    }
-  }, [phase]);
-
+  const selectedAttempt = attempts[selectedAttemptIndex] ?? attempts[0];
   const isStub = module.status === 'MANUAL_STUB_REQUIRED';
   const isVerifiedReady =
-    !isStub && module.pass_count === 50 && phase === 'verified';
+    !isStub && selectedAttempt?.failed === 0 && phase === 'verified';
 
   const handleCopyHash = async (hash: string) => {
     try {
@@ -105,23 +118,16 @@ export const RightPane: React.FC<RightPaneProps> = ({
   };
 
   const progressPct =
-    module.total_tests > 0
-      ? Math.round((displayPassCount / module.total_tests) * 100)
+    displayTotalTests > 0
+      ? Math.round((displayPassCount / displayTotalTests) * 100)
       : 0;
 
   const badgeMeta = (() => {
     if (isStub) {
       return {
-        text: 'MANUAL REVIEW NEEDED',
+        text: 'MANUAL STUB REQUIRED',
         classes:
           'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
-      };
-    }
-    if (phase === 'counterexample_caught') {
-      return {
-        text: 'BUG CAUGHT',
-        classes:
-          'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
       };
     }
     if (phase === 'patching' || phase === 'verifying_patch') {
@@ -138,6 +144,13 @@ export const RightPane: React.FC<RightPaneProps> = ({
           'text-[var(--text-secondary)] bg-[var(--bg-elevated)] border-[var(--border)]',
       };
     }
+    if (selectedAttempt && selectedAttempt.failed > 0) {
+      return {
+        text: `${selectedAttempt.failed} FAILED`,
+        classes:
+          'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
+      };
+    }
     return {
       text: 'VERIFIED',
       classes:
@@ -145,11 +158,13 @@ export const RightPane: React.FC<RightPaneProps> = ({
     };
   })();
 
-  const tabs: { id: InspectorTab; label: string }[] = [
+  const tabs: { id: RightInspectorTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'playground', label: 'Playground' },
     { id: 'trust', label: 'Trust Proof' },
   ];
+
+  const sealValid = !isTampered && (manifestCheck ? manifestCheck.valid : true);
 
   return (
     <aside className="w-[340px] shrink-0 h-full bg-[var(--bg-surface)] border-l border-[var(--border)] flex flex-col overflow-hidden transition-colors duration-200">
@@ -161,7 +176,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => onChangeTab(tab.id)}
               className={`relative h-[38px] px-3 text-[12px] font-medium transition-colors duration-200 ${
                 active
                   ? 'text-[var(--text-primary)]'
@@ -212,11 +227,11 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     <span
                       className={
                         isStub
-                          ? 'text-[var(--text-secondary)]'
-                          : phase === 'counterexample_caught'
-                            ? 'text-[var(--crimson)]'
-                            : phase === 'patching' || phase === 'verifying_patch'
-                              ? 'text-[var(--amber)]'
+                          ? 'text-[var(--amber)]'
+                          : phase === 'patching' || phase === 'verifying_patch'
+                            ? 'text-[var(--amber)]'
+                            : selectedAttempt?.failed > 0
+                              ? 'text-[var(--crimson)]'
                               : 'text-[var(--accent)]'
                       }
                     >
@@ -224,13 +239,52 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     </span>
                     <span className="text-[var(--text-muted)] text-[20px]">
                       {' '}
-                      / {module.total_tests}
+                      / {displayTotalTests}
                     </span>
                   </div>
                   <div className="mt-1.5 text-[12px] text-[var(--text-secondary)]">
                     {isStub
-                      ? 'Paused safely before AI translation'
-                      : 'Tests Passed'}
+                      ? 'Pure logic passed • 2 fopen() paused'
+                      : selectedAttempt?.failed > 0
+                        ? `${selectedAttempt.label} · ${selectedAttempt.failed} failures`
+                        : `${selectedAttempt?.label ?? 'Verified'} · All tests passed`}
+                  </div>
+                </div>
+
+                {/* Clickable Attempt Timeline */}
+                <div className="space-y-1.5">
+                  <div className="text-[9.5px] font-semibold tracking-[0.08em] uppercase text-[var(--text-muted)]">
+                    Attempt Timeline
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    {attempts.map((attempt, idx) => {
+                      const active = idx === selectedAttemptIndex;
+                      const isFail = attempt.status === 'failed';
+                      const isStubPaused = attempt.status === 'stub_paused';
+                      return (
+                        <button
+                          key={attempt.attemptNumber}
+                          type="button"
+                          onClick={() => onSelectAttempt(idx)}
+                          className={`w-full px-2.5 py-1.5 rounded-[4px] border text-left flex items-center justify-between gap-2 font-mono text-[10.5px] transition-colors duration-150 ${
+                            active
+                              ? isFail
+                                ? 'bg-[var(--crimson-soft)] border-[var(--crimson-border)] text-[var(--crimson)]'
+                                : isStubPaused
+                                  ? 'bg-[var(--amber-soft)] border-[var(--amber-border)] text-[var(--amber)]'
+                                  : 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                              : 'bg-[var(--bg-surface)] border-[var(--border)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          <span className="truncate">{attempt.shortLabel}</span>
+                          {active && (
+                            <span className="text-[9px] uppercase tracking-[0.06em] opacity-80 shrink-0">
+                              Viewing
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -240,10 +294,10 @@ export const RightPane: React.FC<RightPaneProps> = ({
                     style={{
                       backgroundColor: isStub
                         ? 'var(--amber)'
-                        : phase === 'counterexample_caught'
-                          ? 'var(--crimson)'
-                          : phase === 'patching' || phase === 'verifying_patch'
-                            ? 'var(--amber)'
+                        : phase === 'patching' || phase === 'verifying_patch'
+                          ? 'var(--amber)'
+                          : selectedAttempt?.failed > 0
+                            ? 'var(--crimson)'
                             : 'var(--accent)',
                     }}
                     initial={false}
@@ -252,62 +306,27 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   />
                 </div>
 
-                {/* Plain-English Bug & Repair Summary */}
+                {/* Plain-English Attempt Summary */}
                 <div className="pt-3 border-t border-[var(--border)] text-[12px] leading-relaxed">
-                  {isStub ? (
+                  {selectedAttempt?.status === 'stub_paused' ? (
                     <div className="flex items-start gap-2.5">
                       <AlertTriangle className="w-4 h-4 text-[var(--amber)] shrink-0 mt-0.5" />
-                      <p className="text-[var(--text-secondary)]">
-                        This file reads or writes to disk or the network (
-                        <span className="font-mono text-[var(--amber)]">
-                          {Array.from(
-                            new Set(fn.side_effects.map((s) => s.call))
-                          ).join(', ')}
-                        </span>
-                        ). It was quarantined so an engineer can wrap those
-                        calls safely.
+                      <p className="text-[var(--text-secondary)] text-[11.5px]">
+                        {selectedAttempt.summary}
                       </p>
                     </div>
-                  ) : phase === 'counterexample_caught' &&
-                    module.counterexample ? (
+                  ) : selectedAttempt?.failed > 0 ? (
                     <div className="flex items-start gap-2.5">
                       <ShieldAlert className="w-4 h-4 text-[var(--crimson)] shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <p className="text-[var(--crimson)] font-medium">
-                          First draft produced a mismatch
-                        </p>
-                        <p className="text-[var(--text-secondary)] text-[11.5px]">
-                          Expected{' '}
-                          <span className="font-mono text-[var(--text-primary)]">
-                            {module.counterexample.c_output}
-                          </span>
-                          , got{' '}
-                          <span className="font-mono text-[var(--crimson)]">
-                            {module.counterexample.python_output_before_repair}
-                          </span>
-                          . Preparing automatic fix…
-                        </p>
-                      </div>
-                    </div>
-                  ) : module.counterexample ? (
-                    <div className="flex items-start gap-2.5">
-                      <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-                      <div className="space-y-1">
-                        <p className="text-[var(--text-primary)] font-medium">
-                          Bug caught &amp; auto-repaired in{' '}
-                          {module.repair_attempts} attempt
-                        </p>
-                        <p className="text-[var(--text-secondary)] text-[11.5px]">
-                          {module.counterexample.diagnosis}
-                        </p>
-                      </div>
+                      <p className="text-[var(--text-secondary)] text-[11.5px]">
+                        {selectedAttempt.summary}
+                      </p>
                     </div>
                   ) : (
                     <div className="flex items-start gap-2.5">
                       <CheckCircle2 className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-                      <p className="text-[var(--text-secondary)]">
-                        Translated output matched the original C behavior across
-                        every test case.
+                      <p className="text-[var(--text-secondary)] text-[11.5px]">
+                        {selectedAttempt?.summary}
                       </p>
                     </div>
                   )}
@@ -361,12 +380,12 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   </div>
                   {optimizeResult?.optimization_verified && (
                     <span className="font-mono text-[9.5px] px-1.5 py-0.5 rounded-[3px] border border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent)]">
-                      50/50 KEPT
+                      VERIFIED
                     </span>
                   )}
                 </div>
                 <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
-                  Clean up the verified Python code and re-run all 50 checks.
+                  Clean up the verified Python code and re-run all checks.
                   Changes are kept only if every test still passes.
                 </p>
 
@@ -383,7 +402,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
                   )}
                   <span>
                     {isOptimizing
-                      ? 'Re-verifying 50/50…'
+                      ? 'Re-verifying…'
                       : 'Optimize & Re-Verify'}
                   </span>
                 </button>
@@ -394,8 +413,8 @@ export const RightPane: React.FC<RightPaneProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {optimizeResult.optimization_verified
-                          ? 'Optimization verified — 50/50 maintained'
-                          : 'Discarded — failed 50/50 re-check'}
+                          ? 'Optimization verified — all checks maintained'
+                          : 'Discarded — failed re-verification gate'}
                       </span>
                     </div>
                     {optimizeResult.optimization_notes.length > 0 && (
@@ -529,7 +548,7 @@ export const RightPane: React.FC<RightPaneProps> = ({
             </motion.div>
           )}
 
-          {/* TAB 3: TRUST PROOF */}
+          {/* TAB 3: LIVE TAMPER WORKBENCH (TRUST PROOF) */}
           {activeTab === 'trust' && (
             <motion.div
               key="trust"
@@ -537,150 +556,142 @@ export const RightPane: React.FC<RightPaneProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.18, ease: EASE }}
-              className="flex flex-col gap-5"
+              className="flex flex-col gap-4"
             >
               <div className="space-y-1">
                 <h2 className="text-[13px] font-medium text-[var(--text-primary)]">
-                  Ed25519 Certificate
+                  Live Tamper Workbench
                 </h2>
                 <p className="text-[11.5px] text-[var(--text-secondary)] leading-relaxed">
-                  Every verified build is cryptographically signed so any
-                  modification to code or results is immediately rejected.
+                  Edit any single character in the signed certificate below to
+                  prove the Ed25519 seal rejects tampering immediately.
                 </p>
               </div>
 
               {activeManifest ? (
                 <>
-                  <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-4 space-y-4">
-                    <div className="space-y-1.5">
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                        SHA-256 Fingerprint
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyHash(
-                            activeManifest.artifacts_sha256.verified_python3
-                          )
-                        }
-                        className="w-full h-[34px] px-2.5 rounded-[4px] bg-[var(--bg-surface)] border border-[var(--border)] hover:border-[var(--border-strong)] flex items-center justify-between gap-2 transition-colors duration-150"
-                        title={activeManifest.artifacts_sha256.verified_python3}
-                      >
-                        <span className="font-mono tabular-nums text-[11px] text-[var(--text-primary)] truncate">
-                          {truncateHash(
-                            activeManifest.artifacts_sha256.verified_python3,
-                            12,
-                            10
-                          )}
-                        </span>
-                        {copiedHash ? (
-                          <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="space-y-1.5 pt-3 border-t border-[var(--border)]">
-                      <div className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
-                        Pinned Key
-                      </div>
-                      <div className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-[var(--text-primary)] bg-[var(--bg-surface)] border border-[var(--border)] rounded-[4px] px-2.5 py-1.5 w-full">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
-                        <span className="truncate">
-                          {activeManifest.signature.trusted_key_id}
-                        </span>
-                      </div>
-                    </div>
-
-                    {isTampered && (
-                      <div className="pt-3 border-t border-[var(--crimson-border)] flex items-center justify-between font-mono text-[10.5px] text-[var(--crimson)]">
-                        <span>Altered coverage field</span>
-                        <span className="tabular-nums">
-                          {activeManifest.gcov_c_branch_coverage_pct.toFixed(1)}%
-                        </span>
-                      </div>
+                  {/* Live Seal Banner */}
+                  <div
+                    className={`rounded-[6px] border p-3 flex items-start gap-2.5 transition-colors duration-150 ${
+                      sealValid
+                        ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
+                        : 'bg-[var(--crimson-soft)] border-[var(--crimson-border)] text-[var(--crimson)]'
+                    }`}
+                  >
+                    {sealValid ? (
+                      <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+                    ) : (
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     )}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-mono text-[10.5px] font-semibold leading-tight">
+                        {sealValid
+                          ? 'EMERALD: SIGNATURE VALID (Pinned Key)'
+                          : 'CRIMSON: TAMPER DETECTED — HASH MISMATCH'}
+                      </div>
+                      <div className="text-[10.5px] opacity-90 leading-snug">
+                        {manifestJsonError
+                          ? 'Malformed JSON — signature verification rejected.'
+                          : manifestCheck?.reason ??
+                            `Pinned key: ${activeManifest.signature.trusted_key_id}`}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Verification Result */}
-                  <AnimatePresence mode="wait">
-                    {manifestCheck && (
-                      <motion.div
-                        key={manifestCheck.valid ? 'valid' : 'invalid'}
-                        initial={{ opacity: 0, y: -3 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 3 }}
-                        transition={{ duration: 0.18, ease: EASE }}
-                        className={`rounded-[6px] border p-3.5 flex items-start gap-2.5 ${
-                          manifestCheck.valid
-                            ? 'bg-[var(--accent-soft)] border-[var(--accent-border)] text-[var(--accent)]'
-                            : 'bg-[var(--crimson-soft)] border-[var(--crimson-border)] text-[var(--crimson)]'
-                        }`}
-                      >
-                        {manifestCheck.valid ? (
-                          <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-                        ) : (
-                          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                  {/* Fingerprint + Key Summary */}
+                  <div className="bg-[var(--bg-canvas)] border border-[var(--border)] rounded-[6px] p-3 flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                      SHA-256
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyHash(
+                          activeManifest.artifacts_sha256.verified_python3
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[10.5px] text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors"
+                      title={activeManifest.artifacts_sha256.verified_python3}
+                    >
+                      <span>
+                        {truncateHash(
+                          activeManifest.artifacts_sha256.verified_python3,
+                          10,
+                          8
                         )}
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="font-mono text-[11px] font-semibold">
-                            {manifestCheck.valid
-                              ? 'SIGNATURE VALID'
-                              : 'TAMPER DETECTED — REJECTED'}
-                          </div>
-                          <div className="text-[11px] opacity-90 leading-snug">
-                            {manifestCheck.reason}
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                      </span>
+                      {copiedHash ? (
+                        <Check className="w-3 h-3 text-[var(--accent)]" />
+                      ) : (
+                        <Copy className="w-3 h-3 text-[var(--text-muted)]" />
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Live-Editable Certificate JSON */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--text-muted)]">
+                        <Pencil className="w-2.5 h-2.5" />
+                        Editable Certificate JSON
+                      </span>
+                      <button
+                        type="button"
+                        onClick={onSimulateTamper}
+                        className="font-mono text-[10px] text-[var(--crimson)] hover:underline"
+                      >
+                        Edit 1 Byte
+                      </button>
+                    </div>
+                    <textarea
+                      value={manifestText}
+                      onChange={(e) => onChangeManifestText(e.target.value)}
+                      spellCheck={false}
+                      rows={11}
+                      aria-label="Signed verification certificate JSON"
+                      className={`w-full rounded-[5px] p-2.5 bg-[var(--bg-canvas)] border font-mono text-[10px] leading-[1.5] text-[var(--text-primary)] focus:outline-none studio-scroll resize-none transition-colors duration-150 ${
+                        sealValid
+                          ? 'border-[var(--border)] focus:border-[var(--accent)]'
+                          : 'border-[var(--crimson-border)] focus:border-[var(--crimson)]'
+                      }`}
+                    />
+                  </div>
 
                   {/* Actions */}
-                  <div className="flex flex-col gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onVerifyManifest}
-                      disabled={isVerifyingManifest}
-                      className="w-full h-[36px] px-3 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:bg-[var(--accent-soft-hover)] text-[12px] font-medium text-[var(--accent)] flex items-center justify-center gap-1.5 transition-colors duration-200"
-                    >
-                      {isVerifyingManifest ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                      )}
-                      <span>Verify Signature</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={onDownloadManifest}
-                      className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download Manifest</span>
-                    </button>
-
+                  <div className="flex flex-col gap-2">
                     {isTampered ? (
                       <button
                         type="button"
                         onClick={onRestoreManifest}
-                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-elevated)] hover:bg-[var(--bg-elevated-hover)] text-[12px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
+                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:bg-[var(--accent-soft-hover)] text-[12px] font-medium text-[var(--accent)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Restore Original Manifest</span>
+                        <span>Restore Valid Seal</span>
                       </button>
                     ) : (
                       <button
                         type="button"
-                        onClick={onSimulateTamper}
-                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--crimson-border)] bg-[var(--crimson-soft)] hover:bg-[var(--crimson-soft-hover)] text-[12px] font-medium text-[var(--crimson)] flex items-center justify-center gap-1.5 transition-colors duration-200"
+                        onClick={onVerifyManifest}
+                        disabled={isVerifyingManifest}
+                        className="w-full h-[34px] px-3 rounded-[4px] border border-[var(--accent-border)] bg-[var(--accent-soft)] hover:bg-[var(--accent-soft-hover)] text-[12px] font-medium text-[var(--accent)] flex items-center justify-center gap-1.5 transition-colors duration-200"
                       >
-                        <ShieldAlert className="w-3.5 h-3.5" />
-                        <span>Test Tamper Detection</span>
+                        {isVerifyingManifest ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                        )}
+                        <span>Verify Signature</span>
                       </button>
                     )}
+
+                    <button
+                      type="button"
+                      onClick={onDownloadManifest}
+                      className="w-full h-[32px] px-3 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[11.5px] font-medium text-[var(--text-primary)] flex items-center justify-center gap-1.5 transition-colors duration-200"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download Manifest</span>
+                    </button>
                   </div>
                 </>
               ) : (

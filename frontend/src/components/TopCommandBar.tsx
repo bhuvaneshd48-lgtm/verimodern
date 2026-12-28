@@ -18,6 +18,7 @@ interface TopCommandBarProps {
   onChangeView: (view: AppView) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  onOpenCommandPalette: () => void;
   moduleNames: string[];
   activeModule: string;
   onSelectModule: (name: string) => void;
@@ -33,6 +34,7 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
   onChangeView,
   theme,
   onToggleTheme,
+  onOpenCommandPalette,
   moduleNames,
   activeModule,
   onSelectModule,
@@ -285,6 +287,17 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
             <div className="h-4 w-px bg-[var(--border)]" />
           </>
         )}
+
+        {/* Clickable Command Palette Pill */}
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          aria-label="Open Command Palette"
+          title="Open Command Palette (Ctrl + K)"
+          className="h-[30px] px-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 font-mono text-[10.5px] transition-colors duration-200 whitespace-nowrap"
+        >
+          <span>⌘K</span>
+        </button>
 
         {/* Sun/Moon Theme Toggle */}
         <button
