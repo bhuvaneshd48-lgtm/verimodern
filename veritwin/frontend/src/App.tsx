@@ -29,10 +29,12 @@ import { RuleGuardReview } from './components/RuleGuardReview';
 import { DiffGraphView } from './components/DiffGraphView';
 import { MetricsDashboard } from './components/MetricsDashboard';
 import { AuditExportModal } from './components/AuditExportModal';
+import { LandingPage } from './components/LandingPage';
 
 type TabId = 'storefront' | 'ruleguard' | 'graph' | 'metrics';
 
 export function App() {
+  const [showLanding, setShowLanding] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>('storefront');
   const [liveGemini, setLiveGemini] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
@@ -182,12 +184,21 @@ export function App() {
   const parityPct = graph?.parity_pct ?? metrics?.parity_pct ?? 100;
   const mismatches = graph?.mismatch_count ?? metrics?.mismatches ?? 0;
 
+  if (showLanding) {
+    return <LandingPage onEnterWorkbench={() => setShowLanding(false)} />;
+  }
+
   return (
     <div className="h-screen flex flex-col bg-[#F9F9F8] text-[#111111] overflow-hidden">
       {/* Persistent Top Instrument Bar */}
       <header className="h-14 shrink-0 bg-[#FFFFFF] border-b border-[#E4E4E0] px-5 flex items-center justify-between gap-4">
         {/* Left — Brand Mark */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setShowLanding(true)}
+          className="flex items-center gap-2.5 shrink-0 focus:outline-none hover:opacity-80 transition-opacity"
+          title="Return to VeriTwin Landing Page"
+        >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="3" y="3" width="11" height="11" stroke="#111111" strokeWidth="1.8" />
             <rect x="10" y="10" width="11" height="11" stroke="#1D4ED8" strokeWidth="1.8" />
@@ -195,7 +206,7 @@ export function App() {
           <span className="font-bold text-[14px] tracking-tight text-[#111111]">VeriTwin</span>
           <span className="text-[#9CA3AF]">/</span>
           <span className="font-mono text-[12px] text-[#52525B]">ShopTwin Checkout</span>
-        </div>
+        </button>
 
         {/* Center — 4 Synchronized Tabs */}
         <nav className="flex items-center gap-6 h-full" aria-label="Workspace Tabs">
