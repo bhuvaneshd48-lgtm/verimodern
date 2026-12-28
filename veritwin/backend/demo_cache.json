@@ -1,0 +1,187 @@
+{
+  "extracted_rules": [
+    {
+      "rule_id": "SUBTOTAL_01",
+      "name": "Subtotal & Quantity Calculation",
+      "plain_english": "Compute cart subtotal across line items and reject negative prices or quantities.",
+      "condition": "qty >= 0 and unit_price >= 0",
+      "action": "Sum unit_price * qty using Decimal currency precision.",
+      "legacy_start_line": 44,
+      "legacy_end_line": 68,
+      "variables_used": ["sub_tot", "qty_tot", "q", "p"],
+      "edge_cases": ["Empty cart", "Negative quantity HTTP 400 vs legacy silent FAILED"],
+      "confidence_score": 0.99,
+      "status": "approved"
+    },
+    {
+      "rule_id": "DEAD_PROMO_2019",
+      "name": "2019 Big Billion Bonus (Unreachable)",
+      "plain_english": "Hardcoded 2019 promotional bonus gated behind BIG_BILLION_FLAG_2019 = False.",
+      "condition": "BIG_BILLION_FLAG_2019 is True (never true)",
+      "action": "Dead legacy branch — safe to prune during modernization.",
+      "legacy_start_line": 83,
+      "legacy_end_line": 89,
+      "variables_used": ["BIG_BILLION_FLAG_2019", "promo_2019_bonus"],
+      "edge_cases": ["Unreachable dead branch"],
+      "confidence_score": 0.98,
+      "status": "dead_code"
+    },
+    {
+      "rule_id": "COUPON_BBD20_02",
+      "name": "Festive Coupon Discount (BBD20)",
+      "plain_english": "Apply 20% discount for BBD20 before expiry, capped at ₹1,500.",
+      "condition": "BBD20 in coupons and checkout_timestamp < 2026-10-15T23:59:59Z",
+      "action": "discount = min(subtotal * 0.20, 1500.00)",
+      "legacy_start_line": 91,
+      "legacy_end_line": 103,
+      "variables_used": ["disc_flg_1", "expiry_cutoff", "ts_str"],
+      "edge_cases": ["Off-by-one boundary at 23:59:59Z", "EXPIRED19 probe"],
+      "confidence_score": 0.96,
+      "status": "approved"
+    },
+    {
+      "rule_id": "BANK_OFFER_03",
+      "name": "Stacked Bank Offer (HDFC10)",
+      "plain_english": "Apply extra 10% HDFC10 discount AFTER festive discount, capped at ₹1,000.",
+      "condition": "HDFC10 in coupons",
+      "action": "bank_discount = min(after_festive * 0.10, 1000.00)",
+      "legacy_start_line": 105,
+      "legacy_end_line": 110,
+      "variables_used": ["disc_flg_2", "after_festive"],
+      "edge_cases": ["Stacked BBD20 + HDFC10 order of operations", "₹1,000 cap"],
+      "confidence_score": 0.97,
+      "status": "approved"
+    },
+    {
+      "rule_id": "GST_SLAB_04",
+      "name": "Tiered GST Slabs",
+      "plain_english": "Apply 5% GST if unit price < ₹1,000, 12% if ₹1,000–₹4,999, and 18% if ≥ ₹5,000.",
+      "condition": "Per-item unit_price slab on discounted taxable proportion",
+      "action": "Compute weighted GST across item slabs.",
+      "legacy_start_line": 124,
+      "legacy_end_line": 137,
+      "variables_used": ["gst_amt", "disc_ratio", "rate"],
+      "edge_cases": ["Boundary prices 999 vs 1000 and 4999 vs 5000"],
+      "confidence_score": 0.98,
+      "status": "approved"
+    },
+    {
+      "rule_id": "SHIPPING_05",
+      "name": "Free Shipping Cutoff",
+      "plain_english": "Free shipping when post-discount subtotal >= ₹499, otherwise ₹49.",
+      "condition": "post_disc_sub >= 499.00",
+      "action": "shipping_fee = 0.00 else 49.00",
+      "legacy_start_line": 139,
+      "legacy_end_line": 142,
+      "variables_used": ["ship_fee", "post_disc_sub"],
+      "edge_cases": ["₹498 vs ₹499 boundary after coupon discount"],
+      "confidence_score": 0.99,
+      "status": "approved"
+    },
+    {
+      "rule_id": "COD_LIMIT_06",
+      "name": "COD Eligibility & Pincode Gate",
+      "plain_english": "Block Cash on Delivery if payable total > ₹10,000 or pincode is unserviceable.",
+      "condition": "payable_total <= 10000 and pincode in SERVICEABLE_PINS",
+      "action": "Modern raises clean HTTP 400 validation on malformed pincode instead of silent except: pass.",
+      "legacy_start_line": 147,
+      "legacy_end_line": 173,
+      "variables_used": ["cod_ok", "pin_ok", "t_amt"],
+      "edge_cases": ["₹10,000.00 COD cutoff", "Invalid 6-digit pincode"],
+      "confidence_score": 0.95,
+      "status": "approved"
+    },
+    {
+      "rule_id": "SUPERCOINS_07",
+      "name": "Loyalty SuperCoins Cap",
+      "plain_english": "Allow SuperCoins redemption up to 5% of cart subtotal.",
+      "condition": "use_supercoins and supercoins_balance > 0",
+      "action": "supercoins_discount = min(balance, subtotal * 0.05, post_disc_sub)",
+      "legacy_start_line": 115,
+      "legacy_end_line": 122,
+      "variables_used": ["sc_disc", "max_sc", "sc_bal"],
+      "edge_cases": ["Balance exceeding 5% cap"],
+      "confidence_score": 0.98,
+      "status": "approved"
+    },
+    {
+      "rule_id": "ORDER_PERSIST_08",
+      "name": "Parameterized Order Persistence",
+      "plain_english": "Replace raw f-string SQLite INSERT with parameterized query and explicit UTC timestamp.",
+      "condition": "status == PLACED",
+      "action": "Execute parameterized INSERT OR REPLACE into modern_orders.",
+      "legacy_start_line": 175,
+      "legacy_end_line": 191,
+      "variables_used": ["sql", "conn", "oid"],
+      "edge_cases": ["SQL injection prevention", "Lock-free persistence"],
+      "confidence_score": 0.99,
+      "status": "approved"
+    }
+  ],
+  "line_mappings": [
+    {
+      "mapping_id": "MAP-01",
+      "rule_id": "SUBTOTAL_01",
+      "legacy_range": [44, 68],
+      "modern_file": "modern_engine/services/pricing.py",
+      "modern_function": "compute_subtotal",
+      "modern_range": [16, 24]
+    },
+    {
+      "mapping_id": "MAP-02",
+      "rule_id": "COUPON_BBD20_02",
+      "legacy_range": [91, 103],
+      "modern_file": "modern_engine/services/coupons.py",
+      "modern_function": "compute_discounts",
+      "modern_range": [12, 23]
+    },
+    {
+      "mapping_id": "MAP-03",
+      "rule_id": "BANK_OFFER_03",
+      "legacy_range": [105, 110],
+      "modern_file": "modern_engine/services/coupons.py",
+      "modern_function": "compute_discounts",
+      "modern_range": [25, 31]
+    },
+    {
+      "mapping_id": "MAP-04",
+      "rule_id": "GST_SLAB_04",
+      "legacy_range": [124, 137],
+      "modern_file": "modern_engine/services/tax.py",
+      "modern_function": "compute_gst_total",
+      "modern_range": [11, 31]
+    },
+    {
+      "mapping_id": "MAP-05",
+      "rule_id": "SHIPPING_05",
+      "legacy_range": [139, 142],
+      "modern_file": "modern_engine/services/shipping.py",
+      "modern_function": "compute_shipping_fee",
+      "modern_range": [10, 14]
+    },
+    {
+      "mapping_id": "MAP-06",
+      "rule_id": "COD_LIMIT_06",
+      "legacy_range": [147, 173],
+      "modern_file": "modern_engine/services/shipping.py",
+      "modern_function": "is_cod_eligible",
+      "modern_range": [17, 23]
+    },
+    {
+      "mapping_id": "MAP-07",
+      "rule_id": "SUPERCOINS_07",
+      "legacy_range": [115, 122],
+      "modern_file": "modern_engine/services/pricing.py",
+      "modern_function": "compute_supercoins_discount",
+      "modern_range": [27, 38]
+    },
+    {
+      "mapping_id": "MAP-08",
+      "rule_id": "ORDER_PERSIST_08",
+      "legacy_range": [175, 191],
+      "modern_file": "modern_engine/services/order_repo.py",
+      "modern_function": "persist_order",
+      "modern_range": [20, 39]
+    }
+  ]
+}

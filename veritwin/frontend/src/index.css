@@ -1,0 +1,65 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    background-color: #f9f9f8;
+    color: #111111;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp Swiss Precision packet motion along rails */
+@keyframes packetSlide {
+  0% {
+    transform: translateX(-12px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(180px);
+    opacity: 0;
+  }
+}
+
+.animate-packet-slide {
+  animation: packetSlide 1.8s linear infinite;
+}
+
+.animate-packet-slide-delay-1 {
+  animation: packetSlide 1.8s linear 0.6s infinite;
+}
+
+.animate-packet-slide-delay-2 {
+  animation: packetSlide 1.8s linear 1.2s infinite;
+}
+
+.animate-packet-slide-fast {
+  animation: packetSlide 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-packet-slide,
+  .animate-packet-slide-delay-1,
+  .animate-packet-slide-delay-2,
+  .animate-packet-slide-fast {
+    animation: none;
+  }
+}
