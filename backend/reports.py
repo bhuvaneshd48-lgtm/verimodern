@@ -272,7 +272,11 @@ def generate_regression_suite_py(data: dict[str, Any]) -> str:
     fn_name = (data.get("functions") or [{}])[0].get("name", "tax")
     py_code = data.get("python_code", "")
     ce = data.get("counterexample")
-    tests: list[str] = []
+    total_cases = int(data.get("total_tests", 0))
+    exec_mode = data.get("execution_mode", "batch")
+    tests: list[str] = [
+        f"    # total_cases_run: {total_cases}, execution_mode: {exec_mode}\n"
+    ]
 
     if ce and isinstance(ce.get("inputs"), dict):
         args_repr = ", ".join(repr(v) for v in ce["inputs"].values())

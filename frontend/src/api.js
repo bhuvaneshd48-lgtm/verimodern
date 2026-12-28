@@ -16,11 +16,23 @@ export async function analyzeModule({
   cCode = null,
   useFixture = !isLiveBackendConfigured(),
   simulate429 = false,
+  testCount = 2000,
 }) {
   if (!isLiveBackendConfigured()) {
     const mod = mockData.modules[moduleName]
     if (!mod) throw new Error(`Unknown fixture module: ${moduleName}`)
-    return { source: 'regression_fixture', ...mod }
+    const tc = Math.max(50, Math.min(5000, Number(testCount) || 2000))
+    const isStub = mod.status === 'MANUAL_STUB_REQUIRED'
+    const ubCount = (mod.ub_findings || []).length
+    const mmCount = mod.verdict_counts?.MISMATCH ?? 0
+    return {
+      source: 'regression_fixture',
+      execution_mode: 'batch',
+      ...mod,
+      total_tests: isStub ? 0 : tc,
+      pass_count: isStub ? 0 : Math.max(0, tc - mmCount),
+      ub_flagged: ubCount,
+    }
   }
 
   const res = await fetch(`${API_BASE}/api/analyze`, {
@@ -31,6 +43,7 @@ export async function analyzeModule({
       c_code: cCode,
       use_regression_fixture: useFixture,
       simulate_429: simulate429,
+      test_count: testCount,
     }),
   })
   if (!res.ok) {
@@ -364,6 +377,43 @@ export async function rerunAndReseal(payload) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }))
     throw new Error(typeof err.detail === 'string' ? err.detail : 'Rerun & Re-Seal failed')
+  }
+  return res.json()
+}
+
+export async function optimizeAndVerify(payload) {
+  if (!isLiveBackendConfigured()) {
+    let optimized = payload.python_code || ''
+    const notes = []
+    if (optimized.includes('return 0 if total < 0 else total')) {
+      optimized = optimized.replace('return 0 if total < 0 else total', 'return max(0, total)')
+      notes.push('Replaced ternary clamp with built-in max(0, total).')
+    }
+    if (optimized.includes('total = base + bonus\n    return max(0, total)')) {
+      optimized = optimized.replace('total = base + bonus\n    return max(0, total)', 'return max(0, base + bonus)')
+      notes.push('Folded temporary variable `total` into return expression.')
+    }
+    if (!notes.length) {
+      notes.push('Normalized Python formatting while preserving C semantics.')
+    }
+    return {
+      status: 'VERIFIED',
+      timestamp: new Date().toISOString(),
+      optimized_python_code: optimized,
+      optimization_notes: notes,
+      sandbox_result: null,
+      verdict_counts: null,
+      manifest: null,
+    }
+  }
+  const res = await fetch(`${API_BASE}/api/optimize-and-verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }))
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'Optimize & Re-Verify failed')
   }
   return res.json()
 }

@@ -10,7 +10,9 @@ RUN groupadd -g 1000 sandboxuser \
     && useradd -m -u 1000 -g 1000 -s /usr/sbin/nologin sandboxuser
 
 WORKDIR /runner
+COPY fuzzer.py /runner/fuzzer.py
 COPY verify_batch.py /runner/verify_batch.py
+COPY in_container_exec.py /runner/in_container_exec.py
 
 # NOTE: /input is mounted read-only (:ro) at runtime.
 # verify_batch.py MUST copy the C source files into writable /work (tmpfs)

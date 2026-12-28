@@ -4,22 +4,15 @@ import { API_BASE, fetchBaselineComparison, isLiveBackendConfigured } from '../a
 
 export default function BaselineMetricsDrawer({ open, onClose }) {
   const [report, setReport] = useState(null)
-  const [mutation, setMutation] = useState(null)
   const [corpus, setCorpus] = useState(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState('mutation')
+  const [tab, setTab] = useState('corpus')
 
   useEffect(() => {
     if (!open) return
     setLoading(true)
     const tasks = [fetchBaselineComparison('fixture').then(setReport).catch(() => {})]
     if (isLiveBackendConfigured()) {
-      tasks.push(
-        fetch(`${API_BASE}/api/mutation-benchmark`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then(setMutation)
-          .catch(() => {})
-      )
       tasks.push(
         fetch(`${API_BASE}/api/benchmark-results`)
           .then((r) => (r.ok ? r.json() : null))
@@ -42,7 +35,7 @@ export default function BaselineMetricsDrawer({ open, onClose }) {
               Oracle Benchmarks & Telemetry
             </h2>
             <p className="text-[11px] text-[#57534E] mt-0.5">
-              Measured Mutation Kill Rate, 16-Function Corpus, & Baseline Comparison
+              16-Function Corpus &amp; Baseline Comparison
             </p>
           </div>
           <button
@@ -56,7 +49,6 @@ export default function BaselineMetricsDrawer({ open, onClose }) {
         {/* Tabs */}
         <div className="px-5 pt-3 flex gap-2 border-b-[1.5px] border-[#1C1917] bg-[#EAE4D7]/60">
           {[
-            ['mutation', 'Mutation Kill Rate'],
             ['corpus', '16-Fn Corpus'],
             ['baseline', 'Naive vs VeriModern'],
           ].map(([id, label]) => (

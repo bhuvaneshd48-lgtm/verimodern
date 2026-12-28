@@ -23,8 +23,8 @@ const PIPELINE_STAGES = [
     subtitle: 'tree-sitter-c + Pre-AI Credential Scrubber',
     description:
       'Splits functions, quarantines unsafe I/O (fopen/socket/EXEC SQL) as MANUAL STUB REQUIRED, and scrubs keys like DUMMY_API_KEY locally before calling Gemini.',
-    color: '#C97A2B',
-    stamp: 'bg-[#FEF3C7] text-[#92400E] border-[#92400E]',
+    color: '#2563EB',
+    stamp: 'bg-zinc-100 text-zinc-800 border-zinc-300',
     Icon: Lock,
   },
   {
@@ -34,8 +34,8 @@ const PIPELINE_STAGES = [
     subtitle: 'Plain Structured JSON ({modern_code, line_map})',
     description:
       'Translates scrubbed C into Python 3 with exact 1-based line mappings so every C line clicks straight to its Python counterpart.',
-    color: '#B08D57',
-    stamp: 'bg-[#F5EFE4] text-[#1F2421] border-[#B08D57]',
+    color: '#2563EB',
+    stamp: 'bg-zinc-100 text-zinc-800 border-zinc-300',
     Icon: GitCompareArrows,
   },
   {
@@ -45,8 +45,8 @@ const PIPELINE_STAGES = [
     subtitle: '50+ Contract-Guided & Boundary Inputs',
     description:
       'Compiles the unmodified C binary with gcc -O0 --coverage and catches silent traps (like adj = -7 negative division) plus signed overflow UB.',
-    color: '#A63A32',
-    stamp: 'bg-[#FEE2E2] text-[#A63A32] border-[#A63A32]',
+    color: '#2563EB',
+    stamp: 'bg-zinc-100 text-zinc-800 border-zinc-300',
     Icon: ShieldAlert,
   },
   {
@@ -56,8 +56,8 @@ const PIPELINE_STAGES = [
     subtitle: 'Auto-Verified or Human-Approved Delta',
     description:
       'Feeds shrunk counterexamples back into a max 3-retry repair loop and hands off every result to explicit Accept / Edit / Reject human review.',
-    color: '#2E6F4E',
-    stamp: 'bg-[#D1FAE5] text-[#2E6F4E] border-[#2E6F4E]',
+    color: '#2563EB',
+    stamp: 'bg-zinc-100 text-zinc-800 border-zinc-300',
     Icon: CheckCircle2,
   },
   {
@@ -67,8 +67,8 @@ const PIPELINE_STAGES = [
     subtitle: 'Tamper-Evident Manifest + .zip Export',
     description:
       'Seals SHA-256 artifact hashes with Ed25519 against pinned keys/ed25519_pub.pem and packages report, regression suite, and manifest into one .zip.',
-    color: '#2E6F4E',
-    stamp: 'bg-[#D1FAE5] text-[#065F46] border-[#065F46]',
+    color: '#2563EB',
+    stamp: 'bg-zinc-100 text-zinc-800 border-zinc-300',
     Icon: ShieldCheck,
   },
 ]
@@ -165,119 +165,72 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
   }, [reducedMotion])
 
   return (
-    <div className="min-h-screen bg-[#F5EFE4] text-[#1F2421]">
-      {/* Z-Pattern Top Bar: Brand Left -> Utility Nav with Leading Icons Right */}
-      <nav className="fixed top-0 inset-x-0 z-40 h-16 px-6 md:px-10 flex items-center justify-between bg-[#F5EFE4]/95 backdrop-blur-sm border-b border-[#1F2421]/20">
+    <div className="min-h-screen bg-white text-zinc-900">
+      {/* Z-Pattern Top Bar */}
+      <nav className="fixed top-0 inset-x-0 z-40 h-16 px-6 md:px-10 flex items-center justify-between bg-white/95 backdrop-blur-sm border-b border-zinc-200">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#1F2421] flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5 text-[#2E6F4E]" />
+          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
+            <ShieldCheck className="w-5 h-5 text-white" />
           </div>
-          <span className="font-extrabold tracking-tight text-base text-[#1F2421]">VeriModern</span>
-          <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-wider text-[#1F2421]/60 ml-1">
-            Warm Analog Lab
+          <span className="font-extrabold tracking-tight text-base text-zinc-900">VeriModern</span>
+          <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-wider text-zinc-400 ml-1">
+            Verification Workbench
           </span>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-5">
-          <a href="#pipeline" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F2421]/75 hover:text-[#1F2421] px-2 py-1 rounded-md hover:bg-[#EAE4D7] transition">
-            <Layers className="w-3.5 h-3.5 text-[#C97A2B]" />
+          <a href="#pipeline" className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 transition">
+            <Layers className="w-3.5 h-3.5 text-blue-600" />
             <span>Pipeline</span>
           </a>
-          <a href="#governance" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F2421]/75 hover:text-[#1F2421] px-2 py-1 rounded-md hover:bg-[#EAE4D7] transition">
-            <Shield className="w-3.5 h-3.5 text-[#2E6F4E]" />
+          <a href="#governance" className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 transition">
+            <Shield className="w-3.5 h-3.5 text-blue-600" />
             <span>Security</span>
           </a>
-          <a href="#pricing" className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F2421]/75 hover:text-[#1F2421] px-2 py-1 rounded-md hover:bg-[#EAE4D7] transition">
-            <CreditCard className="w-3.5 h-3.5 text-[#B08D57]" />
+          <a href="#pricing" className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 hover:text-zinc-900 px-2.5 py-1.5 rounded-lg hover:bg-zinc-100 transition">
+            <CreditCard className="w-3.5 h-3.5 text-blue-600" />
             <span>Pricing</span>
           </a>
         </div>
       </nav>
 
-      {/* 1. Hero Section: 1.25x Type Scale (40px -> 32px -> 16px), 62ch Measure, ONE Primary CTA */}
-      <section className="relative overflow-hidden pt-28 pb-14 px-6 md:px-10">
+      {/* 1. Hero Section */}
+      <section className="relative overflow-hidden pt-28 pb-16 px-6 md:px-10 bg-white">
         <div
           ref={heroBgRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-center will-change-transform"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center will-change-transform opacity-20"
         >
           <BlendAsset
             src="/assets/hero-blueprint.png"
             fallbackSrc="/assets/hero_blueprint_plate.webp"
             alt="Hero Blueprint Background"
-            className="w-full h-full object-cover mix-blend-multiply opacity-80"
+            className="w-full h-full object-cover mix-blend-multiply opacity-60"
           />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 text-left">
-            <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-[#C97A2B] font-bold mb-4">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              CODERED &apos;26 · NIVEUS PS 01 · C → PYTHON 3
-            </div>
-
-            <h1 className="text-[36px] sm:text-[40px] font-extrabold tracking-tight leading-[1.12] text-[#1F2421]">
-              AI modernizes <span className="text-[#C97A2B]">legacy C</span>.
-              <br />
-              The <span className="text-[#2E6F4E]">oracle</span> proves it.
-            </h1>
-
-            <p className="mt-4 text-[16px] leading-[1.65] text-[#1F2421]/75 max-w-[60ch]">
-              VeriModern never lets AI grade its own homework. We scrub secrets locally, compile
-              unmodified C with <code className="font-mono text-sm px-1.5 py-0.5 rounded bg-[#EAE4D7] text-[#1F2421]">gcc --coverage</code>,
-              catch silent rounding and negative-division drift, and seal every proof with <strong>Ed25519</strong>.
-            </p>
-
-            {/* Quick-Jump Starter Links (subtle text/link pills, not competing primary CTAs) */}
-            <div className="mt-6 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-mono text-[#1F2421]/60 mr-1">Starter files:</span>
-              {['tax_payroll.c', 'ledger_modulo.c', 'legacy_io_audit.c'].map((sample) => (
-                <button
-                  key={sample}
-                  onClick={() => (onSelectSampleLaunch ? onSelectSampleLaunch(sample) : onLaunchStudio())}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF8F3] hover:bg-[#EAE4D7] border border-[#1F2421]/25 text-xs font-mono font-medium text-[#1F2421] whitespace-nowrap transition"
-                >
-                  <FileCode2 className="w-3.5 h-3.5 text-[#C97A2B]" />
-                  {sample}
-                </button>
-              ))}
-            </div>
+        <div className="relative z-10 max-w-4xl mx-auto text-center flex flex-col items-center">
+          <div className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-blue-600 font-bold mb-4">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            CODERED &apos;26 · NIVEUS PS 01 · C → PYTHON 3
           </div>
 
-          {/* Right Column: Recessed Lab Monitor + ONE Primary CTA (Z-pattern bottom-right) */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="rounded-2xl bg-[#FAF8F3] border-[1.5px] border-[#1F2421] shadow-tactile overflow-hidden p-2">
-              <div className="bg-[#1F2421] rounded-lg p-2">
-                <div className="flex items-center justify-between px-1 pb-1.5 text-[9px] font-mono text-[#B08D57]">
-                  <span>ORACLE-SCOPE // BALANCE MONITOR</span>
-                  <span className="w-2 h-2 rounded-full bg-[#2E6F4E]" />
-                </div>
-                <div className="rounded overflow-hidden bg-[#141413] aspect-video">
-                  <video src="/assets/mochi_idle_warm_loop.mp4" autoPlay loop muted playsInline className="w-full h-full object-cover" />
-                </div>
-              </div>
-              <div className="pt-3 pb-1 px-2 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <img
-                    src="/assets/mochi_idle_warm.jpg"
-                    alt="Mochi"
-                    className="w-10 h-10 rounded-lg object-cover border border-[#1F2421]/30 bg-[#F5EFE4]"
-                  />
-                  <div className="text-left">
-                    <div className="text-xs font-bold text-[#1F2421]">Mochi Oracle Companion</div>
-                    <div className="text-[11px] text-[#1F2421]/65">Reacts to MATCH, MISMATCH &amp; seals</div>
-                  </div>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#2E6F4E]">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> READY
-                </span>
-              </div>
-            </div>
+          <h1 className="text-[38px] sm:text-[48px] font-extrabold tracking-tight leading-[1.12] text-zinc-900">
+            AI modernizes legacy C.
+            <br />
+            The <span className="text-blue-600">differential oracle</span> proves it.
+          </h1>
 
-            {/* Single Primary Above-the-Fold CTA */}
+          <p className="mt-5 text-[16px] leading-[1.65] text-zinc-600 max-w-[60ch]">
+            VeriModern never lets AI grade its own homework. We scrub secrets locally, compile
+            unmodified C with <code className="font-mono text-sm px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-900 border border-zinc-200">gcc --coverage</code>,
+            catch silent rounding and negative-division drift, and seal every proof with <strong>Ed25519</strong>.
+          </p>
+
+          <div className="mt-7 flex flex-col items-center">
             <button
               onClick={onLaunchStudio}
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2E6F4E] hover:bg-[#24593E] text-[#FAF8F3] text-sm font-bold border-[1.5px] border-[#1F2421] shadow-tactile whitespace-nowrap transition"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm whitespace-nowrap transition"
             >
               <span>Launch Verification Studio</span>
               <ArrowRight className="w-4 h-4" />
@@ -286,43 +239,43 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
         </div>
       </section>
 
-      {/* 2. Silent Drift Brass Gears + Categorical Bar Proof */}
-      <section className="py-14 px-6 md:px-10 bg-[#EAE4D7]/80 border-y border-[#1F2421]/15">
+      {/* 2. Silent Drift Detector + Categorical Bar Proof */}
+      <section className="py-16 px-6 md:px-10 bg-zinc-50 border-y border-zinc-200">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-3 flex flex-col items-center justify-center gap-2">
             <div className="relative flex items-center justify-center h-32 w-full">
-              <div ref={gearLeftRef} className="will-change-transform text-[#B08D57] -mr-4">
-                <BlendAsset src="/assets/brass-gear.png" alt="Brass Gear" className="w-24 h-24 object-contain mix-blend-multiply" />
+              <div ref={gearLeftRef} className="will-change-transform text-zinc-400 -mr-4">
+                <BlendAsset src="/assets/brass-gear.png" alt="Gear" className="w-24 h-24 object-contain mix-blend-multiply opacity-75" />
                 <Cog className="w-20 h-20 hidden" />
               </div>
-              <div ref={gearRightRef} className="will-change-transform text-[#C97A2B] mt-8">
+              <div ref={gearRightRef} className="will-change-transform text-blue-600 mt-8">
                 <Cog className="w-16 h-16" strokeWidth={1.6} />
               </div>
             </div>
-            <span className="text-[10px] font-mono uppercase tracking-widest text-[#1F2421]/60">Silent Drift Detector</span>
+            <span className="text-[10px] font-mono uppercase tracking-widest text-zinc-500">Silent Drift Detector</span>
           </div>
 
           <div className="lg:col-span-9 text-left">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
               <div>
-                <h2 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-[#1F2421]">
+                <h2 className="text-[28px] sm:text-[32px] font-extrabold tracking-tight text-zinc-900">
                   Why single-pass AI breaks legacy payroll
                 </h2>
-                <p className="text-sm text-[#1F2421]/70 max-w-[60ch] mt-1">
-                  Categorical pass-rate comparison across our 16-function C corpus and 20-mutant gate.
+                <p className="text-sm text-zinc-600 max-w-[60ch] mt-1">
+                  Categorical pass-rate comparison across our 16-function C corpus and 2,000-case differential oracle.
                 </p>
               </div>
-              <div className="inline-flex p-1 rounded-xl bg-[#FAF8F3] border border-[#1F2421]/30">
+              <div className="inline-flex p-1 rounded-xl bg-white border border-zinc-200">
                 <button
                   onClick={() => setProofMode('naive')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${proofMode === 'naive' ? 'bg-[#FEE2E2] text-[#A63A32]' : 'text-[#1F2421]/65'}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${proofMode === 'naive' ? 'bg-red-50 text-red-700' : 'text-zinc-500 hover:text-zinc-900'}`}
                 >
                   <ShieldAlert className="w-3.5 h-3.5" />
                   Naive AI
                 </button>
                 <button
                   onClick={() => setProofMode('verimodern')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${proofMode === 'verimodern' ? 'bg-[#D1FAE5] text-[#2E6F4E]' : 'text-[#1F2421]/65'}`}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition ${proofMode === 'verimodern' ? 'bg-blue-50 text-blue-700' : 'text-zinc-500 hover:text-zinc-900'}`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5" />
                   VeriModern Oracle
@@ -331,53 +284,43 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
             </div>
 
             {/* Categorical Bar Chart */}
-            <div className="mb-5 p-4 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20 grid grid-cols-1 sm:grid-cols-2 gap-4 tabular-nums">
+            <div className="mb-5 p-4 rounded-2xl bg-white border border-zinc-200 tabular-nums">
               <div>
                 <div className="flex justify-between text-xs font-mono mb-1.5">
-                  <span className="font-bold text-[#1F2421]">16-Function Corpus Parity</span>
-                  <span className="font-bold text-[#2E6F4E]">{proofMode === 'naive' ? '10/16 (62.5%)' : '16/16 (100%)'}</span>
+                  <span className="font-bold text-zinc-900">16-Function Corpus Parity</span>
+                  <span className={`font-bold ${proofMode === 'naive' ? 'text-red-600' : 'text-blue-600'}`}>
+                    {proofMode === 'naive' ? '10/16 (62.5%)' : '16/16 (100%)'}
+                  </span>
                 </div>
-                <div className="h-3 rounded-full bg-[#EAE4D7] overflow-hidden">
+                <div className="h-2.5 rounded-full bg-zinc-100 overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${proofMode === 'naive' ? 'bg-[#A63A32]' : 'bg-[#2E6F4E]'}`}
+                    className={`h-full transition-all duration-300 ${proofMode === 'naive' ? 'bg-red-500' : 'bg-blue-600'}`}
                     style={{ width: proofMode === 'naive' ? '62.5%' : '100%' }}
-                  />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-xs font-mono mb-1.5">
-                  <span className="font-bold text-[#1F2421]">20-Mutant Kill Rate</span>
-                  <span className="font-bold text-[#2E6F4E]">{proofMode === 'naive' ? '0/20 (0.0%)' : '18/20 (90.0%)'}</span>
-                </div>
-                <div className="h-3 rounded-full bg-[#EAE4D7] overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${proofMode === 'naive' ? 'bg-[#A63A32]' : 'bg-[#2E6F4E]'}`}
-                    style={{ width: proofMode === 'naive' ? '4%' : '90%' }}
                   />
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-                <div className="font-mono text-xs font-bold text-[#C97A2B]">tax_payroll.c</div>
-                <p className="mt-2 text-xs leading-relaxed text-[#1F2421]/75">
+              <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+                <div className="font-mono text-xs font-bold text-zinc-900">tax_payroll.c</div>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-600">
                   {proofMode === 'naive'
                     ? 'adj = -7 with Python // gives -3 (-300 bonus) vs C -2 (-200), silently losing ₹100 per affected employee.'
                     : 'Catches adj = -7 mismatch, repairs to int(adj / 3) * 100, and flags monthly = 200000000 as NO RELIABLE ANSWER.'}
                 </p>
               </div>
-              <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-                <div className="font-mono text-xs font-bold text-[#C97A2B]">ledger_modulo.c</div>
-                <p className="mt-2 text-xs leading-relaxed text-[#1F2421]/75">
+              <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+                <div className="font-mono text-xs font-bold text-zinc-900">ledger_modulo.c</div>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-600">
                   {proofMode === 'naive'
                     ? 'Python // and % produce -98 on (-7, 3) instead of C truncating / and signed % (-70).'
                     : 'Repairs to int(a / b) and math.fmod, hitting 50/50 parity and 100% gcov.'}
                 </p>
               </div>
-              <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-                <div className="font-mono text-xs font-bold text-[#6D28D9]">legacy_io_audit.c</div>
-                <p className="mt-2 text-xs leading-relaxed text-[#1F2421]/75">
+              <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+                <div className="font-mono text-xs font-bold text-zinc-900">legacy_io_audit.c</div>
+                <p className="mt-2 text-xs leading-relaxed text-zinc-600">
                   {proofMode === 'naive'
                     ? 'Invents unverified file/socket wrappers that silently corrupt logs or open network handles.'
                     : 'Quarantines fopen/fclose/socket upfront as MANUAL STUB REQUIRED with zero fake pass claims.'}
@@ -389,11 +332,11 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
       </section>
 
       {/* 3. 5-Stage Exploded Verification Machine (Sticky Right Column) */}
-      <section id="pipeline" ref={machineSectionRef} className="py-20 px-6 md:px-10">
+      <section id="pipeline" ref={machineSectionRef} className="py-20 px-6 md:px-10 bg-white">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-6 space-y-4 text-left">
-            <h2 className="text-[32px] font-extrabold tracking-tight text-[#1F2421]">5-Stage Verification Machine</h2>
-            <p className="text-sm leading-relaxed text-[#1F2421]/70 max-w-[58ch]">
+            <h2 className="text-[32px] font-extrabold tracking-tight text-zinc-900">5-Stage Verification Machine</h2>
+            <p className="text-sm leading-relaxed text-zinc-600 max-w-[58ch]">
               Every stage is grounded, auditable, and explicit about what finite testing cannot prove.
             </p>
             <div className="space-y-3 pt-2">
@@ -406,20 +349,20 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
                     type="button"
                     onClick={() => setActiveStageIdx(idx)}
                     className={`w-full text-left p-4 rounded-2xl border transition ${
-                      active ? 'bg-[#FAF8F3] border-[#1F2421] shadow-tactile-sm' : 'bg-[#EAE4D7]/60 border-[#1F2421]/20 opacity-80'
+                      active ? 'bg-white border-blue-600 ring-1 ring-blue-600/20 shadow-sm' : 'bg-zinc-50 border-zinc-200 opacity-80 hover:opacity-100'
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <div className={`w-9 h-9 rounded-lg shrink-0 flex items-center justify-center border ${stage.stamp}`}>
+                      <div className={`w-9 h-9 rounded-lg shrink-0 flex items-center justify-center border ${active ? 'bg-blue-50 text-blue-600 border-blue-200' : stage.stamp}`}>
                         <Icon className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-sm font-bold text-[#1F2421]">
-                          <span className="font-mono mr-2" style={{ color: stage.color }}>{stage.step}</span>
+                        <div className="text-sm font-bold text-zinc-900">
+                          <span className="font-mono mr-2 text-blue-600">{stage.step}</span>
                           {stage.title}
                         </div>
-                        <div className="text-[11px] font-mono text-[#1F2421]/60">{stage.subtitle}</div>
-                        <p className="mt-1.5 text-xs text-[#1F2421]/80 leading-relaxed max-w-[55ch]">{stage.description}</p>
+                        <div className="text-[11px] font-mono text-zinc-500">{stage.subtitle}</div>
+                        <p className="mt-1.5 text-xs text-zinc-600 leading-relaxed max-w-[55ch]">{stage.description}</p>
                       </div>
                     </div>
                   </button>
@@ -429,20 +372,108 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
           </div>
 
           <div className="lg:col-span-6 lg:sticky lg:top-24">
-            <div className="rounded-2xl bg-[#FAF8F3] border-[1.5px] border-[#1F2421] shadow-tactile overflow-hidden p-3">
-              <div className="aspect-[4/3] rounded-lg overflow-hidden bg-[#141413] flex items-center justify-center">
-                <div ref={machineImgRef} className="w-full h-full will-change-transform">
-                  <BlendAsset
-                    src="/assets/verification-machine.png"
-                    fallbackSrc="/assets/mochi_idle_warm.jpg"
-                    alt="5-Stage Verification Machine"
-                    className="w-full h-full object-cover"
-                  />
+            <div className="rounded-2xl bg-white border border-zinc-200 shadow-sm overflow-hidden p-3">
+              <div
+                ref={machineImgRef}
+                className="aspect-[4/3] rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 p-5 flex flex-col justify-between text-zinc-100 font-mono will-change-transform"
+              >
+                <div className="flex items-center justify-between text-[10px] text-zinc-400 border-b border-white/10 pb-2">
+                  <span>WORKBENCH // STAGE {PIPELINE_STAGES[activeStageIdx].step} SCHEMATIC</span>
+                  <span className="inline-flex items-center gap-1.5 text-emerald-400 font-bold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" /> ACTIVE
+                  </span>
+                </div>
+
+                {activeStageIdx === 0 && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="text-blue-400 font-bold">// 1. AST Gate + Secret Scrubber</div>
+                    <div className="p-2.5 rounded bg-black/50 border border-white/10 text-red-400">
+                      - #define DUMMY_API_KEY &quot;TEST_FAKE_PAYROLL_KEY_2026&quot;
+                    </div>
+                    <div className="p-2.5 rounded bg-black/50 border border-emerald-500/40 text-emerald-300">
+                      + #define DUMMY_API_KEY &quot;__REDACTED_SECRET_1__&quot;
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Unsafe I/O (fopen/socket) → MANUAL STUB REQUIRED
+                    </div>
+                  </div>
+                )}
+
+                {activeStageIdx === 1 && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="text-blue-400 font-bold">// 2. Line-Mapped Translation</div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="p-2.5 rounded bg-black/50 border border-white/15">
+                        <div className="text-zinc-400 mb-1">C (L19)</div>
+                        <code>int bonus = (adj / 3) * 100;</code>
+                      </div>
+                      <div className="p-2.5 rounded bg-black/50 border border-blue-500/40">
+                        <div className="text-blue-400 mb-1">Python (L6)</div>
+                        <code>bonus = (adj // 3) * 100</code>
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      line_map: {'{ c_lines: [19, 19], py_lines: [6, 6] }'}
+                    </div>
+                  </div>
+                )}
+
+                {activeStageIdx === 2 && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="text-blue-400 font-bold">// 3. Differential Oracle + UBSan</div>
+                    <div className="p-2.5 rounded bg-black/50 border border-white/10">
+                      Input: monthly = 35000, adj = -7
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="p-2 rounded bg-emerald-500/15 border border-emerald-500/50 text-emerald-300">
+                        Compiled C: 11800
+                      </div>
+                      <div className="p-2 rounded bg-red-500/15 border border-red-500/50 text-red-300">
+                        Raw Python: 11700 (MISMATCH)
+                      </div>
+                    </div>
+                    <div className="text-[11px] text-amber-400">
+                      UBSan: monthly=200000000 → NO RELIABLE ANSWER
+                    </div>
+                  </div>
+                )}
+
+                {activeStageIdx === 3 && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="text-blue-400 font-bold">// 4. Bounded Repair (Try 1/3) + Review</div>
+                    <div className="p-2.5 rounded bg-black/50 border border-red-500/40 text-red-300">
+                      - bonus = (adj // 3) * 100
+                    </div>
+                    <div className="p-2.5 rounded bg-black/50 border border-emerald-500/50 text-emerald-300">
+                      + bonus = int(adj / 3) * 100
+                    </div>
+                    <div className="text-[11px] text-emerald-300">
+                      Oracle re-run: 50/50 MATCH · Ready for Accept / Edit / Reject
+                    </div>
+                  </div>
+                )}
+
+                {activeStageIdx === 4 && (
+                  <div className="space-y-2.5 text-xs">
+                    <div className="text-blue-400 font-bold">// 5. Ed25519 Signed Proof &amp; .zip</div>
+                    <div className="p-2.5 rounded bg-black/50 border border-emerald-500/40 text-[11px] space-y-1">
+                      <div>key_id: strawhats-round2-pinned-ed25519</div>
+                      <div className="text-emerald-300">1-byte tamper check: TAMPER REJECTED</div>
+                    </div>
+                    <div className="text-[11px] text-zinc-400">
+                      Bundle: modernized.py · regression_suite.py · report.md · manifest.json
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 border-t border-white/10 pt-2">
+                  <span>Click any stage on the left to inspect</span>
+                  <span>PS 01 · VERIMODERN</span>
                 </div>
               </div>
               <div className="mt-3 flex items-center justify-between text-xs font-mono">
-                <span className="text-[#1F2421]/60">ACTIVE STAGE</span>
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#2E6F4E]">
+                <span className="text-zinc-500">ACTIVE STAGE</span>
+                <span className="inline-flex items-center gap-1.5 font-bold text-blue-600">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   {PIPELINE_STAGES[activeStageIdx].step} · {PIPELINE_STAGES[activeStageIdx].title}
                 </span>
@@ -453,33 +484,32 @@ export default function LandingPage({ onLaunchStudio, onSelectSampleLaunch }) {
       </section>
 
       {/* 4. Security & Redaction Stamp Callout */}
-      <section id="governance" ref={stampSectionRef} className="py-16 px-6 md:px-10 bg-[#EAE4D7]/80 border-t border-[#1F2421]/15">
+      <section id="governance" ref={stampSectionRef} className="py-16 px-6 md:px-10 bg-zinc-50 border-t border-zinc-200">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-4 flex justify-center">
             <div ref={stampImgRef} className="will-change-transform">
               <BlendAsset
                 src="/assets/redaction-stamp.png"
-                fallbackSrc="/assets/mochi_scrub.png"
                 alt="Redaction Stamp"
-                className="w-52 h-52 object-contain rounded-2xl border border-[#1F2421]/25 bg-[#F5EFE4] mix-blend-multiply"
+                className="w-52 h-52 object-contain rounded-2xl border border-zinc-200 bg-white mix-blend-multiply"
               />
             </div>
           </div>
           <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
-            <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-              <Lock className="w-5 h-5 text-[#C97A2B] mb-2" />
-              <h3 className="text-sm font-bold text-[#1F2421]">Local Secret Scrubbing</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#1F2421]/75">Keys become <code>__REDACTED_SECRET_1__</code> before Gemini sees code; unmodified C stays local.</p>
+            <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+              <Lock className="w-5 h-5 text-blue-600 mb-2" />
+              <h3 className="text-sm font-bold text-zinc-900">Local Secret Scrubbing</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">Keys become <code>__REDACTED_SECRET_1__</code> before Gemini sees code; unmodified C stays local.</p>
             </div>
-            <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-              <Ban className="w-5 h-5 text-[#A63A32] mb-2" />
-              <h3 className="text-sm font-bold text-[#1F2421]">Safety Gate</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#1F2421]/75">Unsafe I/O is flagged <code>MANUAL STUB REQUIRED</code> upfront with zero fake verification.</p>
+            <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+              <Ban className="w-5 h-5 text-blue-600 mb-2" />
+              <h3 className="text-sm font-bold text-zinc-900">Safety Gate</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">Unsafe I/O is flagged <code>MANUAL STUB REQUIRED</code> upfront with zero fake verification.</p>
             </div>
-            <div className="p-5 rounded-2xl bg-[#FAF8F3] border border-[#1F2421]/20">
-              <ShieldCheck className="w-5 h-5 text-[#2E6F4E] mb-2" />
-              <h3 className="text-sm font-bold text-[#1F2421]">Enterprise Roadmap</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#1F2421]/75">VPC, Vertex AI ZDR, Cloud KMS &amp; AES-256-GCM are planned roadmap controls — not live in this local demo.</p>
+            <div className="p-5 rounded-2xl bg-white border border-zinc-200">
+              <ShieldCheck className="w-5 h-5 text-blue-600 mb-2" />
+              <h3 className="text-sm font-bold text-zinc-900">Enterprise Roadmap</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">VPC, Vertex AI ZDR, Cloud KMS &amp; AES-256-GCM are planned roadmap controls — not live in this local demo.</p>
             </div>
           </div>
         </div>

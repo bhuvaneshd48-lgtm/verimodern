@@ -88,11 +88,15 @@ def _execute_sandbox(
     python_code: str,
     contract: dict[str, Any],
     custom_input: dict[str, float | int] | None = None,
-    timeout_sec: int = 45,
+    test_count: int = 2000,
+    timeout_sec: int = 15,
     docker_image: str = DEFAULT_DOCKER_IMAGE,
 ) -> dict[str, Any]:
     started = time.perf_counter()
     use_docker = is_docker_available(docker_image)
+    clamped_count = max(50, min(5000, int(test_count)))
+    staged_contract = dict(contract)
+    staged_contract["test_count"] = clamped_count
 
     with tempfile.TemporaryDirectory(prefix="verimodern_job_") as tmp_in:
         job_dir = Path(tmp_in)
@@ -102,7 +106,7 @@ def _execute_sandbox(
             original_c_code=original_c_code,
             harness_code=harness_code,
             python_code=python_code,
-            contract=contract,
+            contract=staged_contract,
             custom_input=custom_input,
         )
 
@@ -136,7 +140,9 @@ def _execute_sandbox(
                 check=False,
             )
             result = _parse_json_stdout(proc.stdout, proc.stderr, proc.returncode)
-            result["execution_mode"] = "docker"
+            result["container_mode"] = "docker"
+            result.setdefault("execution_mode", "batch")
+            result.setdefault("test_count", clamped_count)
         else:
             with tempfile.TemporaryDirectory(prefix="verimodern_work_") as tmp_work:
                 env = os.environ.copy()
@@ -151,7 +157,9 @@ def _execute_sandbox(
                     check=False,
                 )
                 result = _parse_json_stdout(proc.stdout, proc.stderr, proc.returncode)
-                result["execution_mode"] = "local_fallback"
+                result["container_mode"] = "local_fallback"
+                result.setdefault("execution_mode", "batch")
+                result.setdefault("test_count", clamped_count)
 
     if "latency_ms" not in result or result["latency_ms"] == 0:
         result["latency_ms"] = round((time.perf_counter() - started) * 1000)
@@ -164,9 +172,10 @@ def run_differential_batch(
     harness_code: str,
     python_code: str,
     contract: dict[str, Any],
-    timeout_sec: int = 45,
+    test_count: int = 2000,
+    timeout_sec: int = 15,
 ) -> dict[str, Any]:
-    """Run 50+ contract-guided differential verification tests in the sandbox."""
+    """Run 50-5000 contract-guided differential verification tests in the sandbox."""
     return _execute_sandbox(
         module_name=module_name,
         original_c_code=original_c_code,
@@ -174,6 +183,7 @@ def run_differential_batch(
         python_code=python_code,
         contract=contract,
         custom_input=None,
+        test_count=test_count,
         timeout_sec=timeout_sec,
     )
 

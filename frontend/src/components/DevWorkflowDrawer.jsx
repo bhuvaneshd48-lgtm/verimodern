@@ -25,7 +25,7 @@ jobs:
 const VSCODE_PREVIEW = `// payroll_tax.c  [VeriModern Inline Gate]
 // ! Line 11: DUMMY_API_KEY scrubbed locally -> __REDACTED_SECRET_1__
 double compute_annual_tax(double gross_salary, int regime_code) {
-    // OK 50/50 Differential Parity | Mutation Kill: 18/20 | Ed25519: VALID
+    // OK 2000/2000 Differential Parity | gcov: 94.7% | Ed25519: VALID
     // ~ Auto-Fixed (Try 1/3): round() -> math.floor(x + 0.5)
     return floor((raw_tax + surcharge) + 0.5);
 }`

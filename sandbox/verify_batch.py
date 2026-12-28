@@ -43,7 +43,7 @@ def copy_inputs_to_work() -> None:
 
 
 def compile_c_with_coverage(c_files: list[str], binary_name: str = "oracle_bin") -> Path:
-    """Compile original C + harness inside /work with gcc -O0 --coverage."""
+    """Compile original C + harness inside /work with gcc -O0 --coverage (and UBSan if available)."""
     binary_path = WORK_DIR / binary_name
     extra_flags: list[str] = []
     if os.name == "nt":
@@ -53,9 +53,11 @@ def compile_c_with_coverage(c_files: list[str], binary_name: str = "oracle_bin")
         specs_path = WORK_DIR / "_win_no_manifest.specs"
         specs_path.write_text("*endfile:\ncrtend.o%s\n", encoding="utf-8")
         extra_flags.append(f"-specs={specs_path.name}")
-    cmd = ["gcc", "-O0", "--coverage", *extra_flags, *c_files, "-lm", "-o", str(binary_path.name)]
+
+    # Try compiling with UBSan (non-fatal halt_on_error=0 at runtime); fall back cleanly if libubsan missing
+    ubsan_cmd = ["gcc", "-O0", "--coverage", "-fsanitize=undefined", *extra_flags, *c_files, "-lm", "-o", str(binary_path.name)]
     proc = subprocess.run(
-        cmd,
+        ubsan_cmd,
         cwd=str(WORK_DIR),
         capture_output=True,
         text=True,
@@ -63,7 +65,17 @@ def compile_c_with_coverage(c_files: list[str], binary_name: str = "oracle_bin")
         check=False,
     )
     if proc.returncode != 0:
-        raise RuntimeError(f"C compilation failed:\n{proc.stderr}")
+        cmd = ["gcc", "-O0", "--coverage", *extra_flags, *c_files, "-lm", "-o", str(binary_path.name)]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(WORK_DIR),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f"C compilation failed:\n{proc.stderr}")
     return binary_path
 
 
@@ -217,16 +229,27 @@ def generate_test_vectors(contract: dict[str, Any], min_cases: int = 50) -> list
     return vectors
 
 
-def run_c_binary(binary_path: Path, params: list[dict[str, Any]], vectors: list[dict[str, float | int]]) -> list[str]:
-    """Execute compiled C oracle binary once over all test vectors via stdin."""
+def run_c_binary(
+    binary_path: Path,
+    params: list[dict[str, Any]],
+    vectors: list[dict[str, float | int]],
+) -> tuple[list[str], list[str]]:
+    """Execute compiled C oracle binary once over all test vectors via stdin and return (stdout_lines, ubsan_lines)."""
     stdin_lines = []
     for vec in vectors:
         stdin_lines.append(" ".join(str(vec[p["name"]]) for p in params))
     stdin_payload = "\n".join(stdin_lines) + "\n"
 
+    # Persist inputs.txt inside /work for batch traceability
+    (WORK_DIR / "inputs.txt").write_text(stdin_payload, encoding="utf-8")
+
+    env = os.environ.copy()
+    env["UBSAN_OPTIONS"] = "halt_on_error=0:print_stacktrace=0"
+
     proc = subprocess.run(
         [str(binary_path)],
         input=stdin_payload,
+        env=env,
         cwd=str(WORK_DIR),
         capture_output=True,
         text=True,
@@ -235,7 +258,14 @@ def run_c_binary(binary_path: Path, params: list[dict[str, Any]], vectors: list[
     )
     if proc.returncode != 0:
         raise RuntimeError(f"C oracle binary failed (exit {proc.returncode}):\n{proc.stderr}")
-    return [line.strip() for line in proc.stdout.splitlines() if line.strip() != ""]
+    stdout_lines = [line.strip() for line in proc.stdout.splitlines() if line.strip() != ""]
+    (WORK_DIR / "c_outputs.txt").write_text("\n".join(stdout_lines) + "\n", encoding="utf-8")
+    ubsan_lines = [
+        line.strip()
+        for line in (proc.stderr or "").splitlines()
+        if "runtime error:" in line.lower()
+    ]
+    return stdout_lines, ubsan_lines
 
 
 def load_python_function(py_path: Path, func_name: str):
@@ -251,8 +281,14 @@ def load_python_function(py_path: Path, func_name: str):
 
 def parse_gcov_coverage(source_filename: str) -> tuple[float, str]:
     """Run gcov -b on the original C source file inside WORK_DIR and parse branch/line coverage."""
+    stem = Path(source_filename).stem
+    gcda_matches = sorted(WORK_DIR.glob(f"*{stem}*.gcda"))
+    if not gcda_matches:
+        gcda_matches = sorted(WORK_DIR.glob("*.gcda"))
+
+    target_arg = gcda_matches[0].name if gcda_matches else source_filename
     proc = subprocess.run(
-        ["gcov", "-b", source_filename],
+        ["gcov", "-b", target_arg],
         cwd=str(WORK_DIR),
         capture_output=True,
         text=True,
@@ -269,7 +305,7 @@ def parse_gcov_coverage(source_filename: str) -> tuple[float, str]:
 
     for line in lines:
         if line.startswith("File '"):
-            in_target = source_filename in line
+            in_target = source_filename in line or stem in line
             continue
         if in_target or len(lines) <= 8:
             m_taken = re.search(r"Taken at least once:\s*([0-9.]+)%", line)
@@ -295,6 +331,25 @@ def parse_gcov_coverage(source_filename: str) -> tuple[float, str]:
     return pct, summary
 
 
+def collect_uncovered_lines(source_filename: str) -> list[int]:
+    """Read generated .gcov file to list any unexecuted executable line numbers (#####)."""
+    gcov_file = WORK_DIR / f"{source_filename}.gcov"
+    if not gcov_file.exists():
+        matches = sorted(WORK_DIR.glob(f"*{Path(source_filename).stem}*.gcov"))
+        if not matches:
+            return []
+        gcov_file = matches[0]
+    uncovered: list[int] = []
+    for raw in gcov_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+        parts = raw.split(":", 2)
+        if len(parts) >= 2 and parts[0].strip().startswith("#####"):
+            try:
+                uncovered.append(int(parts[1].strip()))
+            except ValueError:
+                pass
+    return uncovered
+
+
 def _execute_custom_input(
     binary_path: Path,
     py_fn: Any,
@@ -305,7 +360,7 @@ def _execute_custom_input(
     params = contract.get("parameters", [])
     return_type = contract.get("return_type", "double")
     vector = {p["name"]: custom_inputs[p["name"]] for p in params}
-    c_outputs = run_c_binary(binary_path, params, [vector])
+    c_outputs, _ = run_c_binary(binary_path, params, [vector])
     c_out = c_outputs[0] if c_outputs else ""
 
     py_args = [
@@ -371,11 +426,22 @@ def main() -> None:
             print(json.dumps(result))
             return
 
-        vectors = generate_test_vectors(contract, min_cases=50)
-        c_outputs = run_c_binary(binary_path, params, vectors)
+        requested_count = int(contract.get("test_count", 2000))
+        test_count = max(50, min(5000, requested_count))
+
+        if not contract.get("source_code"):
+            contract["source_code"] = (WORK_DIR / target_c).read_text(encoding="utf-8", errors="ignore")
+
+        try:
+            from fuzzer import generate_test_vectors as fuzzer_vectors
+            vectors = fuzzer_vectors(contract, count=test_count)
+        except Exception:
+            vectors = generate_test_vectors(contract, min_cases=test_count)
+
+        c_outputs, ubsan_lines = run_c_binary(binary_path, params, vectors)
 
         pass_count = 0
-        counterexample: dict[str, Any] | None = None
+        all_failures: list[dict[str, Any]] = []
         results_preview: list[dict[str, Any]] = []
 
         for idx, vec in enumerate(vectors):
@@ -384,55 +450,96 @@ def main() -> None:
                 int(vec[p["name"]]) if p.get("c_type") in {"int", "long"} else float(vec[p["name"]])
                 for p in params
             ]
+            err_msg = None
             try:
                 py_raw = py_fn(*py_args)
                 py_out = str(py_raw)
                 matched = outputs_match(c_out, py_raw, return_type)
             except Exception as exc:
                 py_out = f"ERROR: {exc}"
+                err_msg = str(exc)
                 matched = False
 
             if matched:
                 pass_count += 1
-            elif counterexample is None:
-                counterexample = {
+            else:
+                all_failures.append({
                     "test_index": idx,
                     "inputs": vec,
                     "c_output": c_out,
                     "python_output": py_out,
-                }
+                    "py_output": py_out,
+                    "error": err_msg,
+                })
 
-            results_preview.append({
-                "inputs": vec,
-                "c_output": c_out,
-                "python_output": py_out,
-                "matched": matched,
-            })
+            if len(results_preview) < 60 or not matched:
+                if len(results_preview) < 80:
+                    results_preview.append({
+                        "inputs": vec,
+                        "c_output": c_out,
+                        "python_output": py_out,
+                        "matched": matched,
+                    })
+
+        # Sort failures by smallest absolute input magnitude so simplest counterexamples surface first
+        all_failures.sort(key=lambda f: sum(abs(float(v)) for v in f["inputs"].values()))
+        top_failures = all_failures[:5]
+        counterexample = top_failures[0] if top_failures else None
+
+        ub_examples = [{"message": ln} for ln in ubsan_lines[:5]]
+        ub_flagged = len(ubsan_lines)
 
         gcov_pct, gcov_summary = parse_gcov_coverage(target_c)
-        status = "VERIFIED" if pass_count == len(vectors) and len(vectors) > 0 else "MISMATCH"
+        uncovered_lines = collect_uncovered_lines(target_c)
+        runtime_ms = round((time.perf_counter() - started) * 1000)
+        failed_count = len(vectors) - pass_count
+        status = "VERIFIED" if failed_count == 0 and len(vectors) > 0 else "MISMATCH"
 
         result = {
             "status": status,
             "pass_count": pass_count,
             "total_tests": len(vectors),
+            "test_count": len(vectors),
+            "passed": pass_count,
+            "failed": failed_count,
+            "ub_flagged": ub_flagged,
+            "total": len(vectors),
             "gcov_pct": gcov_pct,
+            "gcov_percent": gcov_pct,
             "gcov_summary": gcov_summary,
-            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "uncovered_lines": uncovered_lines,
+            "latency_ms": runtime_ms,
+            "runtime_ms": runtime_ms,
+            "execution_mode": "batch",
+            "compile_error": None,
             "counterexample": counterexample,
+            "failures": top_failures,
+            "ub_examples": ub_examples,
             "test_vectors": results_preview,
         }
         print(json.dumps(result))
     except Exception as exc:
+        runtime_ms = round((time.perf_counter() - started) * 1000)
         result = {
             "status": "SANDBOX_ERROR",
             "error": str(exc),
+            "compile_error": str(exc),
             "pass_count": 0,
             "total_tests": 0,
+            "test_count": 0,
+            "passed": 0,
+            "failed": 0,
+            "ub_flagged": 0,
+            "total": 0,
             "gcov_pct": 0.0,
+            "gcov_percent": 0.0,
             "gcov_summary": "",
-            "latency_ms": round((time.perf_counter() - started) * 1000),
+            "latency_ms": runtime_ms,
+            "runtime_ms": runtime_ms,
+            "execution_mode": "batch",
             "counterexample": None,
+            "failures": [],
+            "ub_examples": [],
             "test_vectors": [],
         }
         print(json.dumps(result))
