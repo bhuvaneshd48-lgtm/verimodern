@@ -92,7 +92,10 @@ export const RightPane: React.FC<RightPaneProps> = ({
 
   const isStub = module.status === 'MANUAL_STUB_REQUIRED';
   const isVerifiedReady =
-    !isStub && module.pass_count === 50 && phase === 'verified';
+    !isStub &&
+    module.total_tests > 0 &&
+    displayPassCount === module.total_tests &&
+    phase === 'verified';
 
   const handleCopyHash = async (hash: string) => {
     try {

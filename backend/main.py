@@ -153,7 +153,68 @@ def _analyze_source(source: str, module_name: str) -> list[Any]:
             scrubbed_secrets=analysis.get("redactions", []),
             scrubbed_source=analysis.get("scrubbed_c", source),
         ))
+    if not contracts and source.strip():
+        line_count = max(1, len(source.splitlines()))
+        fn_match = re.search(
+            r"\b(?:void|int|long|double|float)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(",
+            source,
+        )
+        fallback_name = fn_match.group(1) if fn_match else "main"
+        contracts.append(SimpleNamespace(
+            name=fallback_name,
+            c_line_range=[1, line_count],
+            c_code=source,
+            parameters=[],
+            side_effects=[],
+            boundary_hints=[],
+            scrubbed_secrets=analysis.get("redactions", []),
+            scrubbed_source=analysis.get("scrubbed_c", source),
+        ))
     return contracts
+
+
+def _build_argv_harness(source: str, contract: dict[str, Any]) -> str:
+    """Build a self-contained C file combining source + an argv-based main() harness."""
+    params = contract["parameters"]
+    function_name = contract["function_name"]
+    return_type = contract.get("return_type", "int")
+
+    if function_name == "main" and not params:
+        return source
+
+    # Strip any existing main() from source so our test harness main() doesn't collide
+    cleaned_source = re.sub(
+        r"\bint\s+main\s*\([^)]*\)\s*\{[\s\S]*$",
+        "",
+        source,
+        flags=re.M,
+    )
+    arg_loads = []
+    call_args = []
+    for idx, p in enumerate(params, start=1):
+        ctype = p["c_type"]
+        pname = p["name"]
+        conv = "atof" if ctype == "double" else "atol" if ctype == "long" else "atoi"
+        arg_loads.append(f"    {ctype} {pname} = {conv}(argv[{idx}]);")
+        call_args.append(pname)
+
+    if return_type == "double":
+        print_stmt = '    printf("%.10g\\n", result);'
+    elif return_type == "long":
+        print_stmt = '    printf("%ld\\n", result);'
+    else:
+        print_stmt = '    printf("%d\\n", result);'
+
+    harness_main = (
+        "\n#include <stdio.h>\n#include <stdlib.h>\n\n"
+        "int main(int argc, char **argv) {\n"
+        f"    if (argc < {len(params) + 1}) return 1;\n"
+        + "\n".join(arg_loads)
+        + f"\n    {return_type} result = {function_name}({', '.join(call_args)});\n"
+        + print_stmt
+        + "\n    return 0;\n}\n"
+    )
+    return cleaned_source + harness_main
 
 
 def _run_sandbox(
@@ -172,7 +233,8 @@ def _run_sandbox(
             for param in contract["parameters"]
         ],
     }
-    result = run_verification(harness, modern_code, func_spec, test_count=50)
+    full_harness = _build_argv_harness(source, contract)
+    result = run_verification(full_harness, modern_code, func_spec, test_count=50)
     failures = result.get("failures", [])
     counterexample = failures[0] if failures else None
     return {
@@ -218,6 +280,10 @@ def _harness_c(contract: dict[str, Any]) -> str:
 
 
 def _gemini_json(prompt: str) -> dict[str, Any]:
+    from backend.llm_client import is_gemini_enabled
+
+    if not is_gemini_enabled():
+        raise RuntimeError("Gemini API is toggled OFF (token-saver mode)")
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured")
@@ -801,3 +867,135 @@ def verify_manifest(payload: VerifyManifestRequest) -> dict[str, Any]:
         return {"valid": True}
     except (InvalidSignature, ValueError, TypeError, base64.binascii.Error):
         return {"valid": False, "reason": "invalid signature"}
+
+
+class GeminiToggleRequest(BaseModel):
+    enabled: bool
+
+
+class GitHubImportRequest(BaseModel):
+    url: str
+
+
+@app.get("/api/gemini-status")
+def gemini_status() -> dict[str, Any]:
+    """Return whether live Gemini API calls are enabled and configured."""
+    from backend.llm_client import is_gemini_enabled
+
+    return {
+        "enabled": is_gemini_enabled(),
+        "configured": bool(os.getenv("GEMINI_API_KEY")),
+        "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+    }
+
+
+@app.post("/api/gemini-toggle")
+def gemini_toggle(payload: GeminiToggleRequest) -> dict[str, Any]:
+    """Toggle live Gemini API calls on or off at runtime to save tokens."""
+    from backend.llm_client import set_gemini_enabled
+
+    enabled = set_gemini_enabled(payload.enabled)
+    return {
+        "enabled": enabled,
+        "configured": bool(os.getenv("GEMINI_API_KEY")),
+        "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+    }
+
+
+@app.post("/api/import-github")
+def import_github_file(payload: GitHubImportRequest) -> dict[str, Any]:
+    """Fetch a single C source file from a GitHub blob or raw URL."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    raw_url = payload.url.strip()
+    if not raw_url:
+        raise HTTPException(status_code=400, detail="GitHub URL is required")
+
+    parsed = urllib.parse.urlparse(raw_url)
+    if parsed.scheme not in {"http", "https"}:
+        raise HTTPException(status_code=400, detail="Only http/https GitHub URLs are allowed")
+
+    host = parsed.netloc.lower()
+    if host == "github.com":
+        parts = [p for p in parsed.path.split("/") if p]
+        if len(parts) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Use a GitHub repo or file URL like https://github.com/owner/repo",
+            )
+        owner, repo = parts[0], parts[1].removesuffix(".git")
+        if len(parts) >= 5 and parts[2] == "blob":
+            ref = parts[3]
+            file_path = "/".join(parts[4:])
+            fetch_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{file_path}"
+            filename = parts[-1]
+        else:
+            # Repo root or /tree/<branch>/<subpath>: discover .c files via GitHub API
+            ref = parts[3] if len(parts) >= 4 and parts[2] == "tree" else ""
+            subpath = "/".join(parts[4:]) if len(parts) >= 5 and parts[2] == "tree" else ""
+            api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{subpath}".rstrip("/")
+            if ref:
+                api_url += f"?ref={urllib.parse.quote(ref)}"
+            api_req = urllib.request.Request(
+                api_url,
+                headers={"User-Agent": "VeriModern/2.0", "Accept": "application/vnd.github+json"},
+            )
+            try:
+                with urllib.request.urlopen(api_req, timeout=10) as api_resp:
+                    entries = json.loads(api_resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                raise HTTPException(status_code=502, detail=f"GitHub API returned HTTP {exc.code}") from exc
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"Failed to list GitHub repo: {exc}") from exc
+
+            if not isinstance(entries, list):
+                entries = [entries]
+            c_files = [
+                e for e in entries
+                if isinstance(e, dict)
+                and e.get("type") == "file"
+                and str(e.get("name", "")).endswith((".c", ".h"))
+                and e.get("download_url")
+            ]
+            if not c_files:
+                raise HTTPException(
+                    status_code=404,
+                    detail="No .c or .h files found in that GitHub repository path.",
+                )
+            chosen = next((f for f in c_files if str(f["name"]).endswith(".c")), c_files[0])
+            fetch_url = str(chosen["download_url"])
+            filename = str(chosen["name"])
+    elif host == "raw.githubusercontent.com":
+        fetch_url = raw_url
+        filename = parsed.path.rstrip("/").split("/")[-1] or "imported.c"
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail="Only github.com and raw.githubusercontent.com URLs are supported",
+        )
+
+    if not filename.endswith((".c", ".h")):
+        filename = f"{filename}.c"
+
+    req = urllib.request.Request(
+        fetch_url,
+        headers={"User-Agent": "VeriModern/2.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw_bytes = resp.read(512 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"GitHub returned HTTP {exc.code}") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch from GitHub: {exc}") from exc
+
+    if len(raw_bytes) > 512 * 1024:
+        raise HTTPException(status_code=400, detail="Imported file exceeds 512 KB limit")
+
+    return {
+        "filename": filename,
+        "raw_c": raw_bytes.decode("utf-8", errors="replace"),
+        "source_url": fetch_url,
+    }

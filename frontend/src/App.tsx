@@ -12,9 +12,12 @@ import type {
 import { extractParameters } from './lib/evaluateMock';
 import {
   analyzeModule,
+  getGeminiEnabledLocal,
+  importFromGitHub,
   isBackendConfigured,
   optimizeFunction,
   runCustomInput,
+  syncGeminiToggle,
   verifyManifest,
 } from './lib/api';
 import { simulateOneByteTamper, triggerManifestDownload } from './lib/crypto';
@@ -352,6 +355,37 @@ export function App() {
     setManifestCheck(null);
   }, []);
 
+  const [geminiEnabled, setGeminiEnabled] = useState<boolean>(() =>
+    getGeminiEnabledLocal()
+  );
+
+  const handleToggleGemini = useCallback(() => {
+    setGeminiEnabled((prev) => {
+      const next = !prev;
+      void syncGeminiToggle(next);
+      return next;
+    });
+  }, []);
+
+  const handleImportGitHub = useCallback(
+    async (url: string) => {
+      const imported = await importFromGitHub(url);
+      const { module } = await analyzeModule(imported.filename, imported.raw_c);
+      setModules((prev) => ({
+        ...prev,
+        [module.module]: module,
+      }));
+      setModuleOrder((prev) =>
+        prev.includes(module.module) ? prev : [...prev, module.module]
+      );
+      setActiveModuleName(module.module);
+      setActiveFunctionName(module.functions[0]?.name ?? '');
+      setView('workspace');
+      runStagedVerification(module);
+    },
+    [runStagedVerification]
+  );
+
   const handleDownloadManifest = useCallback(() => {
     if (!activeManifest) return;
     triggerManifestDownload(activeManifest, isTampered);
@@ -369,12 +403,15 @@ export function App() {
         activeModule={activeModuleName}
         onSelectModule={handleSelectModule}
         onUploadFile={handleUploadFile}
+        onImportGitHub={handleImportGitHub}
         onRunVerification={() =>
           activeModule && runStagedVerification(activeModule)
         }
         isRunning={isRunning}
         engineerMode={engineerMode}
         onToggleEngineerMode={() => setEngineerMode((prev) => !prev)}
+        geminiEnabled={geminiEnabled}
+        onToggleGemini={handleToggleGemini}
       />
 
       {/* Main Content Area: Home vs Workspace */}
@@ -445,8 +482,8 @@ export function App() {
                   isAutoFixed={activeFunction.status === 'Auto-Fixed'}
                   hasOptimized={Boolean(
                     optimizeResult?.optimization_verified &&
-                      (optimizeResult?.optimized_code ??
-                        activeModule.optimized_code)
+                    (optimizeResult?.optimized_code ??
+                      activeModule.optimized_code)
                   )}
                 />
 
