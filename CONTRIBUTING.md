@@ -8,8 +8,8 @@ To prevent merge conflicts during CODE RED '26, each teammate owns a strictly is
 
 | Teammate | Assigned Folder | Feature Branch |
 | :--- | :--- | :--- |
-| **Aditya Kumar Gupta** | `parser/` | `feat/aditya-parser` |
-| **Sneha Kumari Shah** | `sandbox/` | `feat/sneha-sandbox` |
+| **Sneha Kumari Shah** | `parser/` | `feat/sneha-parser` |
+| **Aditya Kumar Gupta** | `sandbox/` | `feat/aditya-sandbox` |
 | **Nidhi Teresa Paul** | `backend/` | `feat/nidhi-backend` |
 | **Bhuvanesh D** | `frontend/` | `feat/bhuvanesh-frontend` |
 

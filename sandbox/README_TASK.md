@@ -1,7 +1,7 @@
 # Sandbox Module — Hardened Docker Sandbox & Differential Fuzzer
 
-**Owner:** Sneha Kumari Shah  
-**Branch:** `feat/sneha-sandbox`  
+**Owner:** Aditya Kumar Gupta  
+**Branch:** `feat/aditya-sandbox`  
 **Strict Scope:** Only modify files inside `sandbox/` (never edit `parser/`, `backend/`, or `frontend/`).
 
 ---
