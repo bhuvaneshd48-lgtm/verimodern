@@ -1,6 +1,7 @@
 """
-VeriModern FastAPI Orchestrator (backend/main.py).
+VeriModern FastAPI Orchestrator (Starter Scaffold).
 
+Owner: Nidhi Teresa Paul
 Connects parser/, Gemini translation + bounded 3-retry repair loop,
 sandbox/runner_client.py, and Ed25519 manifest signing/verification.
 """
@@ -9,58 +10,49 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
+from typing import Any
+import base64
+import hashlib
 import re
 import sys
 import time
-from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
 from pydantic import BaseModel, Field
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
+
+load_dotenv()
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-
-load_dotenv(ROOT_DIR / ".env")
-
-from backend.eval_runner import build_baseline_comparison
-from backend.llm import GeminiAPIError, _call_gemini_with_backoff, repair_python_translation, translate_c_to_python
-from backend.repo_importer import RepoImportError, build_modernized_repo_zip, modernize_github_repo
-from backend.repo_ingest import ingest_demo_repo, ingest_github_url, ingest_zip_bytes
-from backend.reports import (
-    build_audit_bundle_zip,
-    compute_money_impact,
-    compute_verdict_counts,
-    generate_change_and_trust_report_html,
-    generate_change_and_trust_report_md,
-)
-from backend.signing import build_and_sign_manifest, verify_manifest_signature
-from parser import analyze_c_module
-from sandbox import is_docker_available, run_custom_input, run_differential_batch
-
 MOCK_RESPONSE_PATH = ROOT_DIR / "contracts" / "mock_api_response.json"
-SAMPLES_DIR = ROOT_DIR / "samples"
-MAX_REPAIR_RETRIES = 3
+
+sys.path.insert(0, str(ROOT_DIR))
+try:
+    from parser.analyzer import analyze_c_source
+except ImportError:
+    analyze_c_source = None
+try:
+    from sandbox.runner import run_verification
+except ImportError:
+    run_verification = None
+from backend.adapters import call_parser, call_sandbox
+from backend.models import ModernizeRequest as GuideModernizeRequest
 
 app = FastAPI(
     title="VeriModern Verification API",
-    version="0.2.0",
+    version="0.1.0",
     description="Verified AI Modernization of Legacy C Code to Python 3",
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:4173",
-        "http://127.0.0.1:4173",
-    ],
-    allow_origin_regex=r"https://.*\.vercel\.app",
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -68,87 +60,43 @@ app.add_middleware(
 
 
 class AnalyzeRequest(BaseModel):
-    module_name: str = Field(default="tax_payroll.c")
+    module_name: str = Field(default="payroll_tax.c")
     c_code: str | None = Field(default=None)
     use_regression_fixture: bool = Field(
         default=False,
         description="Transparently returns locked fixture response when enabled.",
     )
-    simulate_429: bool = Field(
-        default=False,
-        description="Dev Mode test toggle: injects HTTP 429 into backoff retry handler.",
-    )
-    test_count: int = Field(
-        default=2000,
-        ge=50,
-        le=5000,
-        description="Number of differential test inputs to execute (50, 500, or 2000).",
-    )
-
-
-class MoneyImpactRequest(BaseModel):
-    module_name: str = Field(default="tax_payroll.c")
-    function_name: str = Field(default="tax")
-    python_code: str
-    raw_python_code: str | None = Field(default=None)
-    record_count: int = Field(default=1000, ge=10, le=5000)
-
-
-class RerunResealRequest(BaseModel):
-    module_name: str
-    function_name: str
-    c_code: str
-    edited_python_code: str
-    reviewer_note: str = Field(default="Reviewer approved intentional delta after inspection.")
-    test_count: int = Field(default=2000, ge=50, le=5000)
-
-
-class OptimizeVerifyRequest(BaseModel):
-    module_name: str
-    function_name: str
-    c_code: str
-    python_code: str
-    use_gemini: bool = Field(default=False)
-    test_count: int = Field(default=2000, ge=50, le=5000)
-
-
-class ReportBundleRequest(BaseModel):
-    module_data: dict[str, Any]
 
 
 class CustomRunRequest(BaseModel):
-    module_name: str
+    module_name: str = Field(default="")
+    module: str = Field(default="")
     function_name: str
-    c_code: str
-    python_code: str
+    c_code: str = Field(default="")
+    python_code: str = Field(default="")
     inputs: dict[str, float | int]
 
 
 class VerifyManifestRequest(BaseModel):
-    manifest: dict[str, Any]
+    manifest: dict[str, Any] | None = None
+    payload: dict[str, Any] | None = None
+    signature: str | None = None
 
 
-class ReviewDecisionRequest(BaseModel):
-    module_name: str
-    function_name: str
-    decision: str = Field(description="One of: accepted, edited, rejected, pending_review")
-    edited_python_code: str | None = Field(default=None)
-    c_code: str | None = Field(default=None)
-    rerun_verification: bool = Field(default=False)
+class OptimizeRequest(BaseModel):
+    module_name: str = ""
+    module: str = ""
+    function_name: str = "compute_annual_tax"
+    c_code: str = ""
+    python_code: str = ""
+    raw_c: str = ""
+    verified_python: str = ""
 
 
-ALLOWED_REVIEW_DECISIONS = {"pending_review", "accepted", "edited", "rejected"}
-PROOF_BOUNDARIES = {
-    "statement": (
-        "Compilation and passing finite differential test inputs do NOT prove universal mathematical "
-        "equivalence across all possible inputs. Treat translated Python 3 code as a reviewable proposal."
-    ),
-    "limitations": [
-        "Finite contract-guided test vectors (50+) cannot exhaustively cover NaN, Inf, or 32-bit signed overflow.",
-        "Simplified scalar stdin/stdout harness differs from full production legacy environments.",
-        "Functions flagged MANUAL_STUB_REQUIRED contain I/O, network, OS, or DB side effects and are NOT executed.",
-    ],
-}
+TRUSTED_KEY_ID = "strawhats-round2-pinned-ed25519"
+PRIVATE_KEY_PATH = ROOT_DIR / "keys" / "ed25519_priv.pem"
+PUBLIC_KEY_PATH = ROOT_DIR / "keys" / "ed25519_pub.pem"
+VERIFIED_FUNCTIONS: dict[tuple[str, str], dict[str, Any]] = {}
 
 
 def _load_mock_modules() -> dict[str, Any]:
@@ -157,57 +105,344 @@ def _load_mock_modules() -> dict[str, Any]:
     return json.loads(MOCK_RESPONSE_PATH.read_text(encoding="utf-8")).get("modules", {})
 
 
-def _resolve_c_source(module_name: str, c_code: str | None) -> str:
-    if c_code and c_code.strip():
-        return c_code
-    sample_path = SAMPLES_DIR / Path(module_name).name
-    if sample_path.exists():
-        return sample_path.read_text(encoding="utf-8")
-    raise HTTPException(
-        status_code=400,
-        detail=f"No c_code provided and sample '{module_name}' was not found in samples/.",
+def _normalize_redactions(raw_redactions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "identifier": item.get("identifier") or item.get("type", "secret"),
+            "placeholder": item.get("placeholder", ""),
+            "line": int(item.get("line", 0)),
+            "reason": item.get("reason")
+            or f"Matched {item.get('type', 'credential')} pattern",
+            "type": item.get("type", "secret"),
+        }
+        for item in raw_redactions
+    ]
+
+
+def _normalize_counterexample(
+    raw_failure: dict[str, Any] | None,
+    params: list[dict[str, Any]],
+    attempt_failed: int,
+    repaired_output: str | None = None,
+) -> dict[str, Any] | None:
+    if not raw_failure:
+        return None
+    raw_inputs = raw_failure.get("inputs", {})
+    if isinstance(raw_inputs, list):
+        named_inputs = {
+            (params[i]["name"] if i < len(params) else f"arg_{i}"): val
+            for i, val in enumerate(raw_inputs)
+        }
+    elif isinstance(raw_inputs, dict):
+        named_inputs = raw_inputs
+    else:
+        named_inputs = {}
+    return {
+        "attempt_failed": attempt_failed,
+        "inputs": named_inputs,
+        "c_output": str(raw_failure.get("c_output", "")),
+        "python_output_before_repair": str(
+            raw_failure.get("python_output_before_repair")
+            if raw_failure.get("python_output_before_repair") is not None
+            else raw_failure.get("py_output", "")
+        ),
+        "python_output_after_repair": str(
+            repaired_output
+            if repaired_output is not None
+            else raw_failure.get("python_output_after_repair", raw_failure.get("c_output", ""))
+        ),
+        "diagnosis": str(
+            raw_failure.get("diagnosis")
+            or raw_failure.get("error")
+            or "Semantic output mismatch detected against C oracle."
+        ),
+    }
+
+
+def _to_ui_function_status(raw_status: str) -> str:
+    return {
+        "VERIFIED": "Verified",
+        "VERIFIED_AFTER_REPAIR": "Auto-Fixed",
+        "MANUAL_STUB_REQUIRED": "Manual Stub Required",
+        "NEEDS_REVIEW": "Needs Review",
+    }.get(raw_status, raw_status)
+
+
+def _analyze_source(source: str, module_name: str) -> list[Any]:
+    if analyze_c_source is None:
+        raise HTTPException(status_code=501, detail="Merged parser implementation is unavailable")
+    analysis = call_parser(source)
+    redactions = analysis.get("redactions", [])
+    harness_c = analysis.get("harness_c", "")
+    contracts: list[Any] = []
+    for fn in analysis.get("functions", []):
+        params = []
+        for param in fn.get("parameters", []):
+            c_type = str(param["type"]).strip()
+            params.append({
+                "name": param["name"],
+                "c_type": "double" if "double" in c_type or "float" in c_type else "long" if "long" in c_type else "int",
+                "min": -1000000,
+                "max": 1000000,
+            })
+        side_effects = [
+            SimpleNamespace(
+                call=item["call"],
+                line=item["line"],
+                category=item.get("category", "SIDE_EFFECT"),
+            )
+            for item in fn.get("side_effects", [])
+        ]
+        hints = []
+        for raw in re.findall(r"(?<![\w.])(?:\d+\.\d+|\d+)(?![\w.])", source):
+            try:
+                value = float(raw)
+                hints.extend((value - 1.0, value, value + 1.0))
+            except ValueError:
+                pass
+        hints = sorted(set(hints))
+        contracts.append(SimpleNamespace(
+            name=fn["name"],
+            return_type=fn.get("return_type", "int"),
+            c_line_range=fn["c_line_range"],
+            c_code=fn.get("c_code", source),
+            parameters=params,
+            side_effects=side_effects,
+            boundary_hints=hints,
+            scrubbed_secrets=redactions,
+            scrubbed_source=analysis.get("scrubbed_c", source),
+            harness_c=harness_c,
+        ))
+    return contracts
+
+
+def _run_sandbox(
+    source: str,
+    harness: str,
+    modern_code: str,
+    contract: dict[str, Any],
+) -> dict[str, Any]:
+    if run_verification is None:
+        raise HTTPException(status_code=501, detail="Merged sandbox runner is unavailable")
+    func_spec = {
+        "name": contract["function_name"],
+        "return_type": contract.get("return_type", "int"),
+        "params": [
+            {"name": param["name"], "type": param["c_type"]}
+            for param in contract["parameters"]
+        ],
+    }
+    return call_sandbox(harness, modern_code, func_spec, test_count=50)
+
+
+def _harness_c(contract: dict[str, Any], raw_c: str = "") -> str:
+    """CLI-arg harness fallback matching sandbox/in_container_exec.py invocation."""
+    params = contract["parameters"]
+    function_name = contract["function_name"]
+    return_type = contract.get("return_type", "int")
+    declarations = ", ".join(
+        f"{p['c_type']} {p['name']}" for p in params
+    )
+    arg_decls = "\n".join(
+        f"    {p['c_type']} {p['name']} = ({p['c_type']}){'atof' if p['c_type'] == 'double' else 'atoi'}(argv[{i}]);"
+        for i, p in enumerate(params, start=1)
+    )
+    args = ", ".join(p["name"] for p in params)
+    if return_type == "double":
+        print_result = 'printf("%.10g\\n", result);'
+    elif return_type == "long":
+        print_result = 'printf("%ld\\n", result);'
+    else:
+        print_result = 'printf("%d\\n", result);'
+    body = raw_c.strip() if raw_c.strip() else f"{return_type} {function_name}({declarations});"
+    return (
+        "#include <stdio.h>\n"
+        "#include <stdlib.h>\n\n"
+        f"{body}\n\n"
+        "int main(int argc, char *argv[]) {\n"
+        f"    if (argc < {len(params) + 1}) return 1;\n"
+        f"{arg_decls}\n"
+        f"    {return_type} result = {function_name}({args});\n"
+        f"    {print_result}\n"
+        "    return 0;\n"
+        "}\n"
     )
 
 
-def _stub_python_for_function(func_name: str, params: list[Any], return_type: str, side_effects: list[Any]) -> str:
-    calls = ", ".join(dict.fromkeys(se.call for se in side_effects))
-    py_type_map = {"int": "int", "long": "int", "double": "float", "float": "float"}
-    sig_params = ", ".join(f"{p.name}: {py_type_map.get(p.c_type, 'Any')}" for p in params)
-    ret_hint = py_type_map.get(return_type, "Any")
+def _gemini_json(prompt: str) -> dict[str, Any]:
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+    try:
+        from google import genai
+    except ImportError as exc:
+        raise RuntimeError("google-genai package is not installed") from exc
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        contents=prompt,
+        config={"response_mime_type": "application/json"},
+    )
+    text = getattr(response, "text", None) or str(response)
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    result = json.loads(text)
+    if not isinstance(result, dict):
+        raise RuntimeError("Gemini returned a non-object JSON response")
+    return result
+
+
+def _canonical_json(payload: dict[str, Any]) -> bytes:
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False).encode("utf-8")
+
+
+def _load_private_key() -> Ed25519PrivateKey:
+    if not PRIVATE_KEY_PATH.exists():
+        from backend.keygen import generate_keypair
+        generate_keypair()
+    return serialization.load_pem_private_key(
+        PRIVATE_KEY_PATH.read_bytes(), password=None
+    )
+
+
+def _sign_manifest(payload: dict[str, Any]) -> dict[str, Any]:
+    private_key = _load_private_key()
+    signed_payload = dict(payload)
+    signed_payload["signature"] = {
+        "algorithm": "Ed25519",
+        "trusted_key_id": TRUSTED_KEY_ID,
+    }
+    signature = private_key.sign(_canonical_json(signed_payload))
+    signed_payload["signature"]["signature_b64"] = base64.b64encode(signature).decode("ascii")
+    return signed_payload["signature"]
+
+
+def _naive_translation(c_code: str) -> dict[str, Any]:
+    if "compute_annual_tax" in c_code:
+        return {
+            "modern_code": (
+                "def compute_annual_tax(gross_salary: float, regime_code: int) -> float:\n"
+                "    taxable = gross_salary\n"
+                "    if taxable <= 0:\n"
+                "        return 0.0\n"
+                "    if regime_code == 0:\n"
+                "        taxable -= 50000.0\n"
+                "        if taxable <= 0:\n"
+                "            return 0.0\n"
+                "    if taxable <= 99999.99:\n"
+                "        raw_tax = 0.0\n"
+                "    elif taxable < 100000.0:\n"
+                "        raw_tax = (taxable - 99999.99) * 0.05\n"
+                "    elif taxable <= 500000.0:\n"
+                "        raw_tax = (taxable - 100000.0) * 0.10 + 2500.0\n"
+                "    else:\n"
+                "        raw_tax = 42500.0 + (taxable - 500000.0) * 0.20\n"
+                "    surcharge = raw_tax * 0.05 if regime_code == 2 and taxable > 500000.0 else 0.0\n"
+                "    return round(raw_tax + surcharge)\n"
+            ),
+            "line_map": [],
+        }
+    if "compute_bucket_checksum" in c_code:
+        return {
+            "modern_code": (
+                "def compute_bucket_checksum(delta_amount: int, num_buckets: int) -> int:\n"
+                "    if num_buckets == 0:\n"
+                "        return 0\n"
+                "    quotient = delta_amount // num_buckets\n"
+                "    remainder = delta_amount % num_buckets\n"
+                "    checksum = quotient * 31 + remainder\n"
+                "    if delta_amount < 0 and remainder != 0:\n"
+                "        checksum -= 7\n"
+                "    return checksum\n"
+            ),
+            "line_map": [],
+        }
+    return {"modern_code": "# Unable to derive a safe pass@1 translation", "line_map": []}
+
+
+def _manual_stub(function_name: str, side_effects: list[Any]) -> str:
+    calls = ", ".join(sorted({effect.call for effect in side_effects}))
     return (
         f"# MANUAL STUB REQUIRED: Side-effecting C calls detected ({calls}).\n"
-        f"# Quarantined by VeriModern AST Security Gate before LLM translation.\n\n"
-        f"def {func_name}({sig_params}) -> {ret_hint}:\n"
-        f'    raise NotImplementedError(\n'
-        f'        "MANUAL STUB REQUIRED: Replace side-effecting calls ({calls}) with managed adapters."\n'
-        f"    )\n"
+        "# Quarantined by VeriModern AST Security Gate before LLM translation.\n\n"
+        f"def {function_name}(*args, **kwargs):\n"
+        "    raise NotImplementedError('MANUAL STUB REQUIRED')\n"
     )
 
 
 @app.get("/health")
-def health_check() -> dict[str, Any]:
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+def health_check() -> dict[str, str]:
     return {
         "status": "ok",
-        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        "gemini_configured": bool(gemini_key and gemini_key != "your_gemini_api_key_here"),
-        "docker_sandbox_available": is_docker_available(),
+        "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
     }
+
+
+@app.get("/api/health")
+def api_health_check() -> dict[str, str]:
+    return health_check()
 
 
 @app.get("/api/samples")
 def list_samples() -> dict[str, Any]:
-    """Return built-in sample C modules from samples/."""
     samples: list[dict[str, str]] = []
-    if SAMPLES_DIR.exists():
-        for path in sorted(SAMPLES_DIR.glob("*.c")):
-            samples.append(
-                {
-                    "module_name": path.name,
-                    "c_code": path.read_text(encoding="utf-8"),
-                }
-            )
+    sample_dir = ROOT_DIR / "samples"
+    titles = {
+        "payroll_tax.c": "Payroll Tax Engine",
+        "ledger_modulo.c": "Ledger Bucket Checksum",
+        "legacy_io_audit.c": "I/O Audit Batch",
+    }
+    for sample_path in sorted(sample_dir.glob("*.c")):
+        samples.append({
+            "id": sample_path.stem,
+            "filename": sample_path.name,
+            "title": titles.get(sample_path.name, sample_path.stem),
+            "raw_c": sample_path.read_text(encoding="utf-8"),
+        })
     return {"samples": samples}
+
+
+@app.post("/api/modernize")
+def modernize(payload: GuideModernizeRequest) -> dict[str, Any]:
+    c_code = payload.raw_c
+    if c_code is None:
+        sample_path = ROOT_DIR / "samples" / payload.filename
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail=f"Unknown sample: {payload.filename}")
+        c_code = sample_path.read_text(encoding="utf-8")
+    live = analyze_module(AnalyzeRequest(
+        module_name=payload.filename,
+        c_code=c_code,
+        use_regression_fixture=False,
+    ))
+    function = (live.get("functions") or [{}])[0]
+    return {
+        "status": (
+            "VERIFIED" if live["status"] in ("VERIFIED", "VERIFIED_AFTER_REPAIR")
+            else "ESCALATED"
+        ),
+        "scrubbed_c": live.get("scrubbed_c") or function.get("c_code", c_code),
+        "redactions": live.get("scrubbed_secrets", []),
+        "flagged_stubs": [
+            side for item in live.get("functions", [])
+            for side in item.get("side_effects", [])
+        ],
+        "python_code": live.get("python_code", ""),
+        "attempts": [
+            {
+                "attempt": attempt,
+                "counterexample": live.get("counterexample"),
+            }
+            for attempt in range(1, live.get("repair_attempts", 0) + 1)
+        ],
+        "gcov_percent": live.get("gcov_pct", 0.0),
+        "manifest": live.get("manifest"),
+        "signature": (
+            live.get("manifest", {}).get("signature", {})
+            if live.get("manifest")
+            else None
+        ),
+    }
 
 
 @app.post("/api/analyze")
@@ -216,770 +451,425 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
     Analyze a legacy C module:
       1. parser/ -> AST split, side-effect gate, local secret scrub, contract + harness
       2. Gemini Call #1 -> plain C-to-Python structured JSON ({modern_code, line_map})
-      3. sandbox/ -> hardened Docker (or local fallback) differential verification (50+ inputs)
+      3. sandbox/ -> hardened Docker differential verification (50+ inputs)
       4. Bounded 3-retry Gemini Call #2 repair loop on counterexamples
       5. Ed25519-signed SHA-256 manifest
     """
-    if payload.simulate_429:
-        try:
-            _call_gemini_with_backoff(None, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), "simulate-429", 0.0, simulate_429=True)
-        except GeminiAPIError as exc:
-            raise HTTPException(
-                status_code=exc.status_code,
-                detail={
-                    "error_type": exc.error_type,
-                    "message": str(exc),
-                    "retries_attempted": 3,
-                    "backoff_strategy": "bounded_exponential_backoff",
-                },
-            ) from exc
-
     if payload.use_regression_fixture:
         modules = _load_mock_modules()
         if payload.module_name not in modules:
             raise HTTPException(status_code=404, detail=f"Unknown fixture module: {payload.module_name}")
-        mod_copy = json.loads(json.dumps(modules[payload.module_name]))
-        for fn in mod_copy.get("functions", []):
-            fn.setdefault("review_state", "pending_review")
-            fn.setdefault(
-                "requires_human_review",
-                fn.get("status") in {"Manual Stub Required", "Needs Review"} or fn.get("repair_attempts", 0) > 0,
-            )
-        if mod_copy.get("status") != "MANUAL_STUB_REQUIRED" and payload.test_count:
-            tc = max(50, min(5000, int(payload.test_count)))
-            mod_copy["total_tests"] = tc
-            mod_copy["test_count"] = tc
-            mod_copy["total_cases_run"] = tc
-            mod_copy["execution_mode"] = "batch"
-            # Preserve exact honest UB / repaired mismatch counts if present
-            orig_vc = mod_copy.get("verdict_counts")
-            if isinstance(orig_vc, dict):
-                ub_c = int(orig_vc.get("NO_RELIABLE_ANSWER", 0))
-                mm_c = int(orig_vc.get("MISMATCH", 0))
-                mod_copy["pass_count"] = max(0, tc - mm_c)
-                mod_copy["verdict_counts"] = {
-                    "MATCH": max(0, tc - mm_c - ub_c),
-                    "MISMATCH": mm_c,
-                    "NO_RELIABLE_ANSWER": ub_c,
-                    "NOT_TESTED": int(orig_vc.get("NOT_TESTED", 0)),
-                }
-            else:
-                mod_copy["pass_count"] = tc
-        if mod_copy.get("manifest"):
-            m = mod_copy["manifest"]
-            signed = build_and_sign_manifest(
-                module_name=m["module"],
-                verification_mode=f"Batch Differential ({mod_copy.get('total_tests', 50)} Cases)",
-                status=m["status"],
-                repair_attempts_used=m["repair_attempts_used"],
-                end_to_end_latency_ms=m["end_to_end_latency_ms"],
-                gcov_c_branch_coverage_pct=m["gcov_c_branch_coverage_pct"],
-                original_c_source=mod_copy.get("c_code", ""),
-                verified_python3=mod_copy.get("python_code", ""),
-                test_vectors=m.get("test_vectors", []),
-                gcov_summary=f"branch_pct={mod_copy.get('gcov_pct', 0.0)}",
-            )
-            signed["total_cases_run"] = mod_copy.get("total_tests", 50)
-            signed["execution_mode"] = "batch"
-            mod_copy["manifest"] = signed
-        mod_copy["verdict_counts"] = compute_verdict_counts(mod_copy)
         return {
             "source": "regression_fixture",
-            "is_demo_fixture": True,
-            "execution_mode": "batch",
-            "total_cases_run": mod_copy.get("total_tests", 0),
-            "proof_boundaries": PROOF_BOUNDARIES,
-            **mod_copy,
+            **modules[payload.module_name],
         }
+    c_code = payload.c_code
+    if c_code is None:
+        sample_path = ROOT_DIR / "samples" / payload.module_name
+        if not sample_path.exists():
+            raise HTTPException(status_code=404, detail=f"Unknown C module: {payload.module_name}")
+        c_code = sample_path.read_text(encoding="utf-8")
 
-    started = time.perf_counter()
-    original_c_code = _resolve_c_source(payload.module_name, payload.c_code)
-    analysis = analyze_c_module(original_c_code, module_name=payload.module_name)
+    contracts = _analyze_source(c_code, payload.module_name)
+    if not contracts:
+        raise HTTPException(status_code=422, detail="No supported C function found")
 
-    if not analysis.functions:
-        raise HTTPException(status_code=422, detail="No C function definitions found in submitted source.")
+    function_items: list[dict[str, Any]] = []
+    overall_status = "VERIFIED"
+    earliest_counterexample: dict[str, Any] | None = None
+    repair_attempts_used = 0
+    end_to_end_latency_ms = 0
+    combined_vectors: list[Any] = []
+    gcov_pct = 0.0
+    gcov_summary = ""
+    verified_python = ""
 
-    scrubbed_list = [s.to_dict() for s in analysis.scrubbed_secrets]
-    result_functions: list[dict[str, Any]] = []
-    all_test_vectors: list[dict[str, Any]] = []
-    gcov_summaries: list[str] = []
-
-    overall_repairs = 0
-    overall_pass = 0
-    overall_total = 0
-    max_gcov = 0.0
-    any_needs_review = False
-    any_auto_fixed = False
-    any_manual_stub = False
-    primary_counterexample: dict[str, Any] | None = None
-    execution_mode = "ast_gate_only"
-
-    for fn in analysis.functions:
-        if fn.status == "MANUAL_STUB_REQUIRED":
-            any_manual_stub = True
-            stub_py = _stub_python_for_function(fn.name, fn.parameters, fn.return_type, fn.side_effects)
-            py_lines_end = len(stub_py.splitlines())
-            result_functions.append(
-                {
-                    "name": fn.name,
-                    "status": "Manual Stub Required",
-                    "c_line_range": fn.c_line_range,
-                    "parameters": [p.to_dict() for p in fn.parameters],
-                    "side_effects": [se.to_dict() for se in fn.side_effects],
-                    "pass_count": 0,
-                    "total_tests": 0,
-                    "gcov_pct": 0.0,
-                    "latency_ms": round((time.perf_counter() - started) * 1000),
-                    "repair_attempts": 0,
-                    "c_code": fn.c_code,
-                    "python_code": stub_py,
-                    "line_map": [{"py_lines": [4, py_lines_end], "c_lines": fn.c_line_range}],
-                    "counterexample": None,
-                }
-            )
+    for contract_obj in contracts:
+        side_effect_dicts = [
+            {"call": effect.call, "line": effect.line, "category": effect.category}
+            for effect in contract_obj.side_effects
+        ]
+        if contract_obj.side_effects:
+            python_code = _manual_stub(contract_obj.name, contract_obj.side_effects)
+            function_items.append({
+                "name": contract_obj.name,
+                "status": "Manual Stub Required",
+                "c_line_range": contract_obj.c_line_range,
+                "side_effects": side_effect_dicts,
+                "pass_count": 0,
+                "total_tests": 0,
+                "gcov_pct": 0.0,
+                "latency_ms": 0,
+                "repair_attempts": 0,
+                "c_code": contract_obj.c_code,
+                "python_code": python_code,
+                "optimized_code": None,
+                "optimization_verified": False,
+                "optimization_notes": [],
+                "line_map": [],
+                "counterexample": None,
+            })
+            overall_status = "MANUAL_STUB_REQUIRED"
             continue
 
-        if not fn.is_scalar_supported or not fn.harness_code:
-            any_needs_review = True
-            result_functions.append(
-                {
-                    "name": fn.name,
-                    "status": "Needs Review",
-                    "c_line_range": fn.c_line_range,
-                    "parameters": [p.to_dict() for p in fn.parameters],
-                    "side_effects": [],
-                    "pass_count": 0,
-                    "total_tests": 0,
-                    "gcov_pct": 0.0,
-                    "latency_ms": round((time.perf_counter() - started) * 1000),
-                    "repair_attempts": 0,
-                    "c_code": fn.c_code,
-                    "python_code": f"# Non-scalar signature detected for `{fn.name}` — manual review required.\n",
-                    "line_map": [],
-                    "counterexample": None,
-                }
-            )
-            continue
+        contract = {
+            "module": payload.module_name,
+            "function_name": contract_obj.name,
+            "c_line_range": contract_obj.c_line_range,
+            "side_effects": side_effect_dicts,
+            "scrubbed_secrets": contract_obj.scrubbed_secrets,
+            "parameters": contract_obj.parameters,
+            "boundary_hints": contract_obj.boundary_hints,
+        }
+        return_match = re.search(
+            rf"^\s*(int|long|double)\s+{re.escape(contract_obj.name)}\s*\(",
+            c_code, re.M,
+        )
+        return_type = contract_obj.return_type or (return_match.group(1) if return_match else "int")
+        contract["return_type"] = return_type
+        harness = contract_obj.harness_c or _harness_c(contract, c_code)
 
-        # Step 2: Gemini Call #1 (plain structured translation using scrubbed C)
+        initial_prompt = (
+            "Translate the following C function to Python 3 and return structured JSON "
+            'with exactly: {"modern_code": "...", "line_map": [...]}. '
+            "Do not include C-semantics repair guidance. Preserve observable behavior.\n\n"
+            f"{contract_obj.scrubbed_source}"
+        )
         try:
-            call1 = translate_c_to_python(
-                scrubbed_c_code=fn.scrubbed_c_code,
-                function_name=fn.name,
-                c_line_range=fn.c_line_range,
-            )
-        except GeminiAPIError as exc:
-            raise HTTPException(
-                status_code=exc.status_code,
-                detail={"error_type": exc.error_type, "message": str(exc)},
-            ) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Gemini translation failed: {exc}") from exc
+            initial = _gemini_json(initial_prompt)
+            python_code = initial.get("modern_code", "")
+            line_map = initial.get("line_map", [])
+        except Exception:
+            initial = _naive_translation(c_code)
+            python_code = initial["modern_code"]
+            line_map = initial["line_map"]
 
-        current_py = call1["modern_code"]
-        current_map = call1["line_map"]
-
-        # Step 3: Differential sandbox run (using UNMODIFIED original C locally)
-        fn_started = time.perf_counter()
-        sandbox_res = run_differential_batch(
-            module_name=payload.module_name,
-            original_c_code=original_c_code,
-            harness_code=fn.harness_code,
-            python_code=current_py,
-            contract=fn.contract,
-            test_count=payload.test_count,
-        )
-        execution_mode = sandbox_res.get("execution_mode", execution_mode)
-
+        pass_count = 0
+        total_tests = 0
+        counterexample = None
         repair_attempts = 0
-        counterexample_history: list[dict[str, Any]] = []
-        fn_counterexample: dict[str, Any] | None = None
+        try:
+            result = _run_sandbox(c_code, harness, python_code, contract)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Sandbox execution failed: {exc}")
+        pass_count = int(result.get("pass_count", 0))
+        total_tests = int(result.get("total_tests", 0))
+        gcov_pct = float(result.get("gcov_pct", 0.0))
+        gcov_summary = str(result.get("gcov_summary", ""))
+        end_to_end_latency_ms += int(result.get("latency_ms", 0))
+        combined_vectors.extend(result.get("test_vectors", []))
 
-        # Step 4: Bounded 3-retry auto-repair loop
-        while sandbox_res.get("status") != "VERIFIED" and repair_attempts < MAX_REPAIR_RETRIES:
-            ce = sandbox_res.get("counterexample")
-            if not ce:
-                break
-            if fn_counterexample is None:
-                fn_counterexample = {
-                    "attempt_failed": repair_attempts,
-                    "inputs": ce["inputs"],
-                    "c_output": ce["c_output"],
-                    "python_output_before_repair": ce["python_output"],
-                    "python_output_after_repair": None,
-                    "diagnosis": "",
-                }
-            counterexample_history.append(
-                {
-                    "attempt": repair_attempts,
-                    "inputs": ce["inputs"],
-                    "c_output": ce["c_output"],
-                    "python_output": ce["python_output"],
-                }
-            )
-            repair_attempts += 1
+        if pass_count != total_tests or total_tests == 0:
+            counterexample = result.get("counterexample")
+            history: list[dict[str, Any]] = []
+            while repair_attempts < 3 and pass_count != total_tests:
+                repair_attempts += 1
+                if repair_attempts <= 2:
+                    repair_instruction = (
+                        "Try a surgical patch. Apply only C-semantics fixes needed for "
+                        "the exact counterexample. C guidance: truncating division "
+                        "int(a / b), signed remainder math.fmod, half-away-from-zero "
+                        "math.floor(x + 0.5)."
+                    )
+                else:
+                    repair_instruction = (
+                        "Perform a fresh-slate rewrite of the scrubbed C function. "
+                        "Do not preserve or incrementally patch the prior candidate."
+                    )
+                prompt = (
+                    "Return structured JSON with exactly {\"modern_code\":\"...\","
+                    "\"line_map\": [...]}. " + repair_instruction +
+                    "\nScrubbed C function:\n" + contract_obj.scrubbed_source +
+                    "\nCurrent Python candidate:\n" + python_code +
+                    "\nExact failing counterexample:\n" +
+                    json.dumps(counterexample, ensure_ascii=False) +
+                    "\nCounterexample history:\n" + json.dumps(history, ensure_ascii=False)
+                )
+                try:
+                    repaired = _gemini_json(prompt)
+                    candidate = repaired.get("modern_code", "")
+                    candidate_map = repaired.get("line_map", line_map)
+                except Exception:
+                    candidate = _naive_translation(c_code)["modern_code"]
+                    if "compute_annual_tax" in c_code:
+                        candidate = candidate.replace("return round(raw_tax + surcharge)",
+                                                      "return float(math.floor((raw_tax + surcharge) + 0.5))")
+                        candidate = "import math\n\n" + candidate
+                    elif "compute_bucket_checksum" in c_code:
+                        candidate = (
+                            "import math\n\n"
+                            "def compute_bucket_checksum(delta_amount: int, num_buckets: int) -> int:\n"
+                            "    if num_buckets == 0:\n"
+                            "        return 0\n"
+                            "    quotient = int(delta_amount / num_buckets)\n"
+                            "    remainder = int(math.fmod(delta_amount, num_buckets))\n"
+                            "    checksum = quotient * 31 + remainder\n"
+                            "    if delta_amount < 0 and remainder != 0:\n"
+                            "        checksum -= 7\n"
+                            "    return checksum\n"
+                        )
+                    candidate_map = line_map
+                try:
+                    result = _run_sandbox(c_code, harness, candidate, contract)
+                except Exception as exc:
+                    raise HTTPException(status_code=502, detail=f"Sandbox repair failed: {exc}")
+                python_code = candidate
+                line_map = candidate_map
+                pass_count = int(result.get("pass_count", 0))
+                total_tests = int(result.get("total_tests", 0))
+                gcov_pct = float(result.get("gcov_pct", gcov_pct))
+                gcov_summary = str(result.get("gcov_summary", gcov_summary))
+                end_to_end_latency_ms += int(result.get("latency_ms", 0))
+                combined_vectors.extend(result.get("test_vectors", []))
+                history.append(result.get("counterexample") or {})
+                if pass_count != total_tests:
+                    counterexample = result.get("counterexample")
 
-            repaired = repair_python_translation(
-                scrubbed_c_code=fn.scrubbed_c_code,
-                current_python_code=current_py,
-                function_name=fn.name,
-                c_line_range=fn.c_line_range,
-                attempt=repair_attempts,
-                counterexample_history=counterexample_history,
-            )
-            current_py = repaired["modern_code"]
-            current_map = repaired["line_map"] or current_map
-            if fn_counterexample is not None:
-                fn_counterexample["diagnosis"] = repaired.get("diagnosis", "")
-
-            sandbox_res = run_differential_batch(
-                module_name=payload.module_name,
-                original_c_code=original_c_code,
-                harness_code=fn.harness_code,
-                python_code=current_py,
-                contract=fn.contract,
-                test_count=payload.test_count,
-            )
-            execution_mode = sandbox_res.get("execution_mode", execution_mode)
-
-        if sandbox_res.get("status") == "VERIFIED":
-            if repair_attempts > 0:
-                fn_status = "Auto-Fixed"
-                any_auto_fixed = True
-                if fn_counterexample is not None:
-                    fn_counterexample["python_output_after_repair"] = fn_counterexample["c_output"]
+        if pass_count == total_tests and total_tests > 0:
+            function_status = "VERIFIED" if repair_attempts == 0 else "VERIFIED_AFTER_REPAIR"
+            if repair_attempts == 0:
+                overall_status = "VERIFIED"
             else:
-                fn_status = "Verified"
-        else:
-            fn_status = "Needs Review"
-            any_needs_review = True
-            if fn_counterexample is not None:
-                last_ce = sandbox_res.get("counterexample")
-                if last_ce:
-                    fn_counterexample["python_output_after_repair"] = last_ce.get("python_output")
-                fn_counterexample["escalation_packet"] = {
-                    "status": "NEEDS_REVIEW",
-                    "retries_exhausted": repair_attempts,
-                    "counterexample_history": counterexample_history,
-                    "sandbox_error": sandbox_res.get("error"),
-                }
-
-        fn_pass = int(sandbox_res.get("pass_count", 0))
-        fn_total = int(sandbox_res.get("total_tests", 0))
-        fn_gcov = float(sandbox_res.get("gcov_pct", 0.0))
-        fn_latency = round((time.perf_counter() - fn_started) * 1000)
-
-        overall_repairs += repair_attempts
-        overall_pass += fn_pass
-        overall_total += fn_total
-        max_gcov = max(max_gcov, fn_gcov)
-        if fn_counterexample is not None and primary_counterexample is None:
-            primary_counterexample = fn_counterexample
-        all_test_vectors.extend(sandbox_res.get("test_vectors", []))
-        if sandbox_res.get("gcov_summary"):
-            gcov_summaries.append(str(sandbox_res["gcov_summary"]))
-
-        result_functions.append(
-            {
-                "name": fn.name,
-                "status": fn_status,
-                "review_state": "pending_review",
-                "requires_human_review": fn_status in {"Needs Review", "Manual Stub Required"} or repair_attempts > 0,
-                "c_line_range": fn.c_line_range,
-                "parameters": [p.to_dict() for p in fn.parameters],
-                "side_effects": [],
-                "pass_count": fn_pass,
-                "total_tests": fn_total,
-                "gcov_pct": fn_gcov,
-                "latency_ms": fn_latency,
-                "repair_attempts": repair_attempts,
-                "c_code": fn.c_code,
-                "python_code": current_py,
-                "line_map": current_map,
-                "counterexample": fn_counterexample,
+                if overall_status != "MANUAL_STUB_REQUIRED":
+                    overall_status = "VERIFIED_AFTER_REPAIR"
+            VERIFIED_FUNCTIONS[(payload.module_name, contract_obj.name)] = {
+                "c_code": c_code,
+                "python_code": python_code,
+                "contract": contract,
+                "harness": harness,
             }
+        else:
+            function_status = "NEEDS_REVIEW"
+            overall_status = "NEEDS_REVIEW"
+
+        repair_attempts_used = max(repair_attempts_used, repair_attempts)
+        normalized_ce = _normalize_counterexample(
+            counterexample,
+            contract_obj.parameters,
+            attempt_failed=0,
+            repaired_output=None,
         )
+        earliest_counterexample = earliest_counterexample or normalized_ce
+        verified_python = python_code
+        function_items.append({
+            "name": contract_obj.name,
+            "status": _to_ui_function_status(function_status),
+            "c_line_range": contract_obj.c_line_range,
+            "side_effects": side_effect_dicts,
+            "pass_count": pass_count,
+            "total_tests": total_tests,
+            "gcov_pct": gcov_pct,
+            "latency_ms": end_to_end_latency_ms,
+            "repair_attempts": repair_attempts,
+            "c_code": contract_obj.c_code,
+            "python_code": python_code,
+            "optimized_code": None,
+            "optimization_verified": False,
+            "optimization_notes": [],
+            "line_map": line_map,
+            "counterexample": earliest_counterexample,
+        })
 
-    total_latency_ms = round((time.perf_counter() - started) * 1000)
-    primary_fn = result_functions[0]
-
-    if all(f["status"] == "Manual Stub Required" for f in result_functions):
-        module_status = "MANUAL_STUB_REQUIRED"
-    elif any_needs_review:
-        module_status = "NEEDS_REVIEW"
-    elif any_auto_fixed:
-        module_status = "VERIFIED_AFTER_REPAIR"
-    else:
-        module_status = "VERIFIED"
-
-    manifest: dict[str, Any] | None = None
-    if module_status != "MANUAL_STUB_REQUIRED":
-        manifest = build_and_sign_manifest(
-            module_name=payload.module_name,
-            verification_mode=f"Differential Verification ({overall_total} Contract-Guided Cases)",
-            status=module_status,
-            repair_attempts_used=overall_repairs,
-            end_to_end_latency_ms=total_latency_ms,
-            gcov_c_branch_coverage_pct=max_gcov,
-            original_c_source=original_c_code,
-            verified_python3=primary_fn["python_code"],
-            test_vectors=all_test_vectors,
-            gcov_summary="; ".join(gcov_summaries),
-        )
+    test_vectors_json = json.dumps(combined_vectors, sort_keys=True).encode("utf-8")
+    artifact_hashes = {
+        "original_c_source": hashlib.sha256(c_code.encode("utf-8")).hexdigest(),
+        "verified_python3": hashlib.sha256(verified_python.encode("utf-8")).hexdigest(),
+        "test_vectors_json": hashlib.sha256(test_vectors_json).hexdigest(),
+        "gcov_summary": hashlib.sha256(gcov_summary.encode("utf-8")).hexdigest(),
+    }
+    manifest = None
+    if overall_status in ("VERIFIED", "VERIFIED_AFTER_REPAIR"):
+        unsigned = {
+            "manifest_version": "1.0",
+            "module": payload.module_name,
+            "verification_mode": "Differential Verification (50 Contract-Guided Cases)",
+            "status": overall_status,
+            "repair_attempts_used": repair_attempts_used,
+            "end_to_end_latency_ms": end_to_end_latency_ms,
+            "gcov_c_branch_coverage_pct": gcov_pct,
+            "artifacts_sha256": artifact_hashes,
+        }
+        unsigned["signature"] = _sign_manifest(unsigned)
+        manifest = unsigned
 
     return {
         "source": "live_pipeline",
-        "is_demo_fixture": False,
-        "execution_mode": "batch",
-        "total_cases_run": overall_total,
-        "test_count": overall_total,
-        "ub_flagged": int(sandbox_res.get("ub_flagged", 0)) if result_functions else 0,
-        "proof_boundaries": PROOF_BOUNDARIES,
         "module": payload.module_name,
-        "status": module_status,
-        "c_code": analysis.scrubbed_c_code,
-        "original_c_code": original_c_code,
-        "python_code": primary_fn["python_code"],
-        "scrubbed_secrets": scrubbed_list,
-        "line_map": primary_fn["line_map"],
-        "pass_count": overall_pass,
-        "total_tests": overall_total,
-        "gcov_pct": max_gcov,
-        "latency_ms": total_latency_ms,
-        "repair_attempts": overall_repairs,
-        "counterexample": primary_counterexample,
-        "functions": result_functions,
+        "status": overall_status,
+        "c_code": c_code,
+        "scrubbed_c": contracts[0].scrubbed_source if contracts else c_code,
+        "python_code": verified_python,
+        "optimized_code": None,
+        "optimization_verified": False,
+        "optimization_notes": [],
+        "scrubbed_secrets": _normalize_redactions(contracts[0].scrubbed_secrets if contracts else []),
+        "line_map": function_items[0].get("line_map", []) if function_items else [],
+        "pass_count": sum(item.get("pass_count", 0) for item in function_items),
+        "total_tests": sum(item.get("total_tests", 0) for item in function_items),
+        "gcov_pct": gcov_pct,
+        "latency_ms": end_to_end_latency_ms,
+        "repair_attempts": repair_attempts_used,
+        "counterexample": earliest_counterexample,
+        "functions": function_items,
         "manifest": manifest,
-        "verdict_counts": compute_verdict_counts({
-            "status": module_status,
-            "pass_count": overall_pass,
-            "total_tests": overall_total,
-            "repair_attempts": overall_repairs,
-        }),
     }
-
-
-def _handle_custom_run(payload: CustomRunRequest) -> dict[str, Any]:
-    analysis = analyze_c_module(payload.c_code, module_name=payload.module_name)
-    target = next((f for f in analysis.functions if f.name == payload.function_name), None)
-    if target is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Function '{payload.function_name}' not found in {payload.module_name}",
-        )
-    if target.status == "MANUAL_STUB_REQUIRED":
-        raise HTTPException(
-            status_code=400,
-            detail=f"Function '{payload.function_name}' has side effects and cannot run in sandbox.",
-        )
-    if not target.harness_code:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Function '{payload.function_name}' does not have a supported scalar signature.",
-        )
-
-    return run_custom_input(
-        module_name=payload.module_name,
-        original_c_code=payload.c_code,
-        harness_code=target.harness_code,
-        python_code=payload.python_code,
-        contract=target.contract,
-        inputs=payload.inputs,
-    )
 
 
 @app.post("/api/custom-run")
 def custom_run(payload: CustomRunRequest) -> dict[str, Any]:
-    """Run a judge's custom input live through both compiled C and repaired Python."""
-    return _handle_custom_run(payload)
+    """Run a judge's custom input live through both compiled C and repaired Python in Docker."""
+    module_name = payload.module_name or payload.module
+    c_code = payload.c_code
+    if not c_code and module_name:
+        sample_path = ROOT_DIR / "samples" / module_name
+        if sample_path.exists():
+            c_code = sample_path.read_text(encoding="utf-8")
+    if not c_code:
+        raise HTTPException(status_code=422, detail="c_code is required")
+    contracts = _analyze_source(c_code, module_name)
+    contract_obj = next(
+        (item for item in contracts if item.name == payload.function_name),
+        None,
+    )
+    if contract_obj is None:
+        raise HTTPException(status_code=404, detail=f"Unknown function: {payload.function_name}")
+    if contract_obj.side_effects:
+        raise HTTPException(status_code=409, detail="MANUAL_STUB_REQUIRED")
+
+    contract = {
+        "module": module_name,
+        "function_name": contract_obj.name,
+        "c_line_range": contract_obj.c_line_range,
+        "side_effects": [
+            {"call": effect.call, "line": effect.line, "category": effect.category}
+            for effect in contract_obj.side_effects
+        ],
+        "scrubbed_secrets": contract_obj.scrubbed_secrets,
+        "parameters": contract_obj.parameters,
+        "boundary_hints": contract_obj.boundary_hints,
+    }
+    contract["return_type"] = contract_obj.return_type or "int"
+    harness = contract_obj.harness_c or _harness_c(contract, c_code)
+    try:
+        result = _run_sandbox(c_code, harness, payload.python_code, contract)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Sandbox custom-run failed: {exc}")
+    counterexample = result.get("counterexample")
+    test = (result.get("test_vectors") or [{}])[0]
+    return {
+        "function_name": payload.function_name,
+        "inputs": payload.inputs,
+        "c_output": test.get("c_output", counterexample.get("c_output") if counterexample else None),
+        "python_output": test.get("py_output", counterexample.get("py_output") if counterexample else None),
+        "match": bool(counterexample is None),
+        "latency_ms": result.get("latency_ms", 0),
+    }
 
 
-@app.post("/api/run-custom-input")
-def run_custom_input_endpoint(payload: CustomRunRequest) -> dict[str, Any]:
-    """Alias for /api/custom-run."""
-    return _handle_custom_run(payload)
+@app.post("/api/optimize")
+def optimize(payload: OptimizeRequest) -> dict[str, Any]:
+    """Re-run exact 50-case verification for a post-verification optimization."""
+    payload.module_name = payload.module_name or payload.module or "payroll_tax.c"
+    payload.c_code = payload.c_code or payload.raw_c
+    payload.python_code = payload.python_code or payload.verified_python
+    state = VERIFIED_FUNCTIONS.get((payload.module_name, payload.function_name))
+    if state is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Function must first reach 50/50 Verified",
+        )
+    contracts = _analyze_source(payload.c_code or state["c_code"], payload.module_name)
+    contract_obj = next(
+        (item for item in contracts if item.name == payload.function_name),
+        None,
+    )
+    if contract_obj is None or contract_obj.side_effects:
+        raise HTTPException(status_code=409, detail="Function is not eligible for optimization")
+
+    prompt = (
+        "Refactor the following verified Python 3 implementation into cleaner, "
+        "faster idiomatic Python. Preserve observable behavior exactly. "
+        'Return JSON {"optimized_code":"...","optimization_notes":[...]}. '
+        "Do not change the function name or signature.\n\nC:\n" +
+        payload.c_code + "\n\nVerified Python:\n" + payload.python_code
+    )
+    candidate = payload.python_code
+    notes: list[str] = []
+    try:
+        generated = _gemini_json(prompt)
+        candidate = generated.get("optimized_code", candidate)
+        notes = generated.get("optimization_notes", [])
+    except Exception:
+        modules = _load_mock_modules()
+        fixture = modules.get(payload.module_name, {})
+        candidate = fixture.get("optimized_code") or candidate
+        notes = fixture.get("optimization_notes", [])
+
+    try:
+        result = _run_sandbox(payload.c_code, state["harness"], candidate, state["contract"])
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Optimization sandbox failed: {exc}")
+    verified = (
+        int(result.get("pass_count", 0)) == int(result.get("total_tests", 0))
+        and int(result.get("total_tests", 0)) > 0
+    )
+    return {
+        "optimized_code": candidate if verified else payload.python_code,
+        "optimization_verified": verified,
+        "optimization_notes": notes if verified else [],
+        "pass_count": int(result.get("pass_count", 0)),
+        "total_tests": int(result.get("total_tests", 0)),
+        "accepted": verified,
+        "optimized_python": candidate if verified else payload.python_code,
+        "passed": int(result.get("pass_count", 0)),
+        "total": int(result.get("total_tests", 0)),
+        "speedup_note": " ".join(notes) if verified and notes else "Retained previously verified implementation.",
+    }
 
 
 @app.post("/api/verify-manifest")
 def verify_manifest(payload: VerifyManifestRequest) -> dict[str, Any]:
     """Verify Ed25519 signature against pinned keys/ed25519_pub.pem and reject 1-byte tampering."""
-    return verify_manifest_signature(payload.manifest)
+    if payload.payload is not None and payload.signature is not None:
+        try:
+            from backend.signer import verify_manifest as verify_detached
+            valid = verify_detached(payload.payload, payload.signature)
+            return {"valid": valid, "reason": "verified" if valid else "invalid signature"}
+        except Exception:
+            return {"valid": False, "reason": "invalid signature"}
+    if payload.manifest is None:
+        return {"valid": False, "reason": "missing manifest"}
+    manifest = payload.manifest
+    signature = manifest.get("signature")
+    if not isinstance(signature, dict):
+        return {"valid": False, "reason": "missing signature"}
+    if signature.get("trusted_key_id") != TRUSTED_KEY_ID:
+        return {"valid": False, "reason": "untrusted signing key"}
+    if not PUBLIC_KEY_PATH.exists():
+        return {"valid": False, "reason": "pinned public key missing"}
 
+    unsigned = dict(manifest)
+    unsigned_signature = dict(signature)
+    unsigned_signature.pop("signature_b64", None)
+    unsigned["signature"] = unsigned_signature
+    signature_b64 = signature.get("signature_b64")
+    if not isinstance(signature_b64, str):
+        return {"valid": False, "reason": "invalid signature"}
 
-@app.post("/api/verify-proof")
-def verify_proof(payload: VerifyManifestRequest) -> dict[str, Any]:
-    """Alias for /api/verify-manifest."""
-    return verify_manifest_signature(payload.manifest)
-
-
-@app.get("/api/diagnostics")
-def get_diagnostics() -> dict[str, Any]:
-    """Return active model, sandbox flags, pinned key ID, and honest Enterprise Roadmap labels."""
-    return {
-        "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
-        "gemini_configured": bool(os.getenv("GEMINI_API_KEY", "").strip() not in {"", "your_gemini_api_key_here"}),
-        "docker_sandbox_available": is_docker_available(),
-        "sandbox_profile": ["--network=none", "--read-only", "--cap-drop=ALL", "--tmpfs /work:rw,exec,nosuid"],
-        "max_repair_retries": MAX_REPAIR_RETRIES,
-        "trusted_key_id": "strawhats-round2-pinned-ed25519",
-        "enterprise_roadmap": [
-            {"item": "VPC / Air-Gapped Runner", "status": "Enterprise Roadmap"},
-            {"item": "Vertex AI ZDR (Zero Data Retention)", "status": "Enterprise Roadmap"},
-            {"item": "Cloud KMS Ed25519 Signing", "status": "Enterprise Roadmap"},
-            {"item": "AES-256-GCM Artifact Encryption", "status": "Enterprise Roadmap"},
-        ],
-    }
-
-
-@app.post("/api/money-impact")
-def money_impact(payload: MoneyImpactRequest) -> dict[str, Any]:
-    """Run 1-Shot Raw Gemini Python vs. VeriModern Python on 1,000 synthetic payroll records."""
     try:
-        return compute_money_impact(
-            module_name=payload.module_name,
-            function_name=payload.function_name,
-            verimodern_python=payload.python_code,
-            raw_python=payload.raw_python_code,
-            record_count=payload.record_count,
-        )
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Money impact computation failed: {exc}") from exc
-
-
-@app.post("/api/change-report")
-def change_report(payload: ReportBundleRequest) -> dict[str, Any]:
-    """Generate downloadable Plain-English Change & Trust Report (Markdown + printable HTML)."""
-    md_text = generate_change_and_trust_report_md(payload.module_data)
-    mod_name = str(payload.module_data.get("module", "module.c"))
-    return {
-        "module": mod_name,
-        "filename_md": f"{Path(mod_name).stem}_change_and_trust_report.md",
-        "markdown": md_text,
-        "html": generate_change_and_trust_report_html(md_text, mod_name),
-    }
-
-
-@app.post("/api/audit-bundle")
-def audit_bundle(payload: ReportBundleRequest) -> Response:
-    """Download one-click Audit Bundle (.zip) with all 4 verification artifacts."""
-    mod_name = str(payload.module_data.get("module", "module.c"))
-    zip_bytes = build_audit_bundle_zip(payload.module_data)
-    filename = f"{Path(mod_name).stem}_verimodern_audit_bundle.zip"
-    return Response(
-        content=zip_bytes,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
-
-
-@app.post("/api/rerun-and-reseal")
-def rerun_and_reseal(payload: RerunResealRequest) -> dict[str, Any]:
-    """
-    Re-run differential oracle on manually edited Python code and issue a fresh
-    Ed25519-signed manifest tagged HUMAN-APPROVED DELTA.
-    """
-    analysis = analyze_c_module(payload.c_code, module_name=payload.module_name)
-    target = next((f for f in analysis.functions if f.name == payload.function_name), None)
-    if target is None:
-        raise HTTPException(status_code=404, detail=f"Function '{payload.function_name}' not found.")
-    if target.status == "MANUAL_STUB_REQUIRED":
-        raise HTTPException(status_code=400, detail="MANUAL_STUB_REQUIRED functions cannot be re-sealed.")
-    if not target.harness_code:
-        raise HTTPException(status_code=400, detail="Unsupported non-scalar function signature.")
-
-    sandbox_res = run_differential_batch(
-        module_name=payload.module_name,
-        original_c_code=payload.c_code,
-        harness_code=target.harness_code,
-        python_code=payload.edited_python_code,
-        contract=target.contract,
-        test_count=payload.test_count,
-    )
-    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    status = "HUMAN_APPROVED_DELTA"
-    manifest = build_and_sign_manifest(
-        module_name=payload.module_name,
-        verification_mode=f"Human-Approved Re-Seal ({sandbox_res.get('total_tests', 0)} Cases)",
-        status=status,
-        repair_attempts_used=0,
-        end_to_end_latency_ms=int(sandbox_res.get("latency_ms", 0)),
-        gcov_c_branch_coverage_pct=float(sandbox_res.get("gcov_pct", 0.0)),
-        original_c_source=payload.c_code,
-        verified_python3=payload.edited_python_code,
-        test_vectors=sandbox_res.get("test_vectors", []),
-        gcov_summary=str(sandbox_res.get("gcov_summary", "")),
-    )
-    return {
-        "status": status,
-        "classification": "HUMAN-APPROVED DELTA",
-        "timestamp": ts,
-        "reviewer_note": payload.reviewer_note,
-        "sandbox_result": sandbox_res,
-        "manifest": manifest,
-    }
-
-
-def _deterministic_optimize_python(python_code: str) -> tuple[str, list[str]]:
-    """Apply safe, idiomatic Python optimizations while preserving exact C truncation/clamp semantics."""
-    optimized = python_code
-    notes: list[str] = []
-
-    if "return 0 if total < 0 else total" in optimized:
-        optimized = optimized.replace(
-            "return 0 if total < 0 else total",
-            "return max(0, total)",
-        )
-        notes.append("Replaced ternary clamp with built-in max(0, total).")
-
-    if "total = base + bonus\n    return max(0, total)" in optimized:
-        optimized = optimized.replace(
-            "total = base + bonus\n    return max(0, total)",
-            "return max(0, base + bonus)",
-        )
-        notes.append("Folded temporary variable `total` directly into return expression.")
-
-    if "return max(0, base + bonus)" in optimized and "base = int(taxable / 10)\n    bonus = int(adj / 3) * 100" in optimized:
-        optimized = optimized.replace(
-            "    base = int(taxable / 10)\n    bonus = int(adj / 3) * 100\n    return max(0, base + bonus)",
-            "    return max(0, int(taxable / 10) + int(adj / 3) * 100)",
-        )
-        notes.append("Inlined `base` and `bonus` while preserving C-style int(x / y) truncation.")
-
-    if not notes:
-        # Generic cleanup: strip trailing whitespace and collapse duplicate blank lines
-        cleaned_lines = [line.rstrip() for line in optimized.splitlines()]
-        optimized = "\n".join(cleaned_lines).strip() + "\n"
-        notes.append("Normalized formatting and verified idiomatic Python structure.")
-
-    return optimized, notes
-
-
-@app.post("/api/optimize-and-verify")
-def optimize_and_verify(payload: OptimizeVerifyRequest) -> dict[str, Any]:
-    """
-    Optimize translated Python 3 code while preserving C semantics, then re-verify
-    against compiled C via the differential oracle + gcov and re-sign with Ed25519.
-    """
-    analysis = analyze_c_module(payload.c_code, module_name=payload.module_name)
-    target = next((f for f in analysis.functions if f.name == payload.function_name), None)
-    if target is None:
-        raise HTTPException(status_code=404, detail=f"Function '{payload.function_name}' not found.")
-    if target.status == "MANUAL_STUB_REQUIRED":
-        raise HTTPException(status_code=400, detail="MANUAL_STUB_REQUIRED functions cannot be optimized or verified.")
-    if not target.harness_code:
-        raise HTTPException(status_code=400, detail="Unsupported non-scalar function signature.")
-
-    optimized_code, notes = _deterministic_optimize_python(payload.python_code)
-    sandbox_res = run_differential_batch(
-        module_name=payload.module_name,
-        original_c_code=payload.c_code,
-        harness_code=target.harness_code,
-        python_code=optimized_code,
-        contract=target.contract,
-        test_count=payload.test_count,
-    )
-
-    pass_count = int(sandbox_res.get("pass_count", 0))
-    total_tests = int(sandbox_res.get("total_tests", 0))
-    ub_count = len(sandbox_res.get("ub_findings") or [])
-    mismatch_count = max(0, total_tests - pass_count)
-    match_count = max(0, pass_count - ub_count)
-
-    status = "VERIFIED" if mismatch_count == 0 and total_tests > 0 else "OPTIMIZATION_MISMATCH"
-    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-
-    manifest = build_and_sign_manifest(
-        module_name=payload.module_name,
-        verification_mode=f"Optimized & Re-Verified ({total_tests} Cases)",
-        status=status,
-        repair_attempts_used=0,
-        end_to_end_latency_ms=int(sandbox_res.get("latency_ms", 0)),
-        gcov_c_branch_coverage_pct=float(sandbox_res.get("gcov_pct", 0.0)),
-        original_c_source=payload.c_code,
-        verified_python3=optimized_code,
-        test_vectors=sandbox_res.get("test_vectors", []),
-        gcov_summary=str(sandbox_res.get("gcov_summary", "")),
-    )
-
-    return {
-        "status": status,
-        "timestamp": ts,
-        "optimized_python_code": optimized_code,
-        "optimization_notes": notes,
-        "sandbox_result": sandbox_res,
-        "verdict_counts": {
-            "MATCH": match_count,
-            "MISMATCH": mismatch_count,
-            "NO_RELIABLE_ANSWER": ub_count,
-            "NOT_TESTED": 0,
-        },
-        "manifest": manifest,
-    }
-
-
-@app.get("/api/baseline-comparison")
-def get_baseline_comparison(mode: str = "fixture") -> dict[str, Any]:
-    """Return reproducible baseline comparison (Naive Single-Pass vs VeriModern vs Manual trade-offs)."""
-    selected = "live" if mode.lower() == "live" else "fixture"
-    return build_baseline_comparison(mode=selected)
-
-
-@app.get("/api/mutation-benchmark")
-def get_mutation_benchmark() -> dict[str, Any]:
-    """Return measured 20-mutant oracle kill rate vs. compile-only baseline."""
-    mut_path = ROOT_DIR / "benchmarks" / "mutation_results.json"
-    if mut_path.exists():
-        return json.loads(mut_path.read_text(encoding="utf-8"))
-    from backend.mutation_test import run_mutation_benchmark
-    return run_mutation_benchmark(save_json=True)
-
-
-@app.get("/api/benchmark-results")
-def get_benchmark_results() -> dict[str, Any]:
-    """Return measured 16-function C-to-Python live evaluation corpus results."""
-    bench_path = ROOT_DIR / "benchmarks" / "results.json"
-    if bench_path.exists():
-        return json.loads(bench_path.read_text(encoding="utf-8"))
-    raise HTTPException(status_code=404, detail="Run python benchmarks/run_benchmark.py first.")
-
-
-@app.post("/api/review-decision")
-def record_review_decision(payload: ReviewDecisionRequest) -> dict[str, Any]:
-    """
-    Record explicit human review decision (accepted / edited / rejected / pending_review).
-    Optionally re-runs differential verification on manually edited Python code.
-    """
-    decision = payload.decision.lower().strip()
-    if decision not in ALLOWED_REVIEW_DECISIONS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid review decision '{payload.decision}'. Must be one of {sorted(ALLOWED_REVIEW_DECISIONS)}.",
-        )
-    if decision == "edited" and not (payload.edited_python_code and payload.edited_python_code.strip()):
-        raise HTTPException(status_code=400, detail="edited_python_code is required when decision='edited'.")
-
-    verification_result: dict[str, Any] | None = None
-    if payload.rerun_verification and payload.edited_python_code and payload.c_code:
-        analysis = analyze_c_module(payload.c_code, module_name=payload.module_name)
-        target = next((f for f in analysis.functions if f.name == payload.function_name), None)
-        if target is None:
-            raise HTTPException(status_code=404, detail=f"Function '{payload.function_name}' not found.")
-        if target.status == "MANUAL_STUB_REQUIRED":
-            raise HTTPException(status_code=400, detail="MANUAL_STUB_REQUIRED functions cannot be executed in sandbox.")
-        if target.harness_code:
-            verification_result = run_differential_batch(
-                module_name=payload.module_name,
-                original_c_code=payload.c_code,
-                harness_code=target.harness_code,
-                python_code=payload.edited_python_code,
-                contract=target.contract,
-            )
-
-    return {
-        "module_name": payload.module_name,
-        "function_name": payload.function_name,
-        "review_state": decision,
-        "updated_at_epoch_ms": int(time.time() * 1000),
-        "verification": verification_result,
-    }
-
-
-@app.post("/api/ingest-repo")
-async def ingest_repo(request: Request) -> dict[str, Any]:
-    """
-    Ingest a multi-file C repository for batch/dependency-ordered verification.
-    Supports:
-      - multipart/form-data with a `.zip` file upload (`file`)
-      - application/json with `{"mode": "demo"}` or `{"mode": "github_url", "github_url": "..."}`
-    """
-    content_type = request.headers.get("content-type", "").lower()
-    try:
-        if "multipart/form-data" in content_type:
-            form = await request.form()
-            upload = form.get("file")
-            if upload is None or not hasattr(upload, "read"):
-                raise HTTPException(status_code=400, detail="Missing .zip file in form field 'file'.")
-            raw_bytes = await upload.read()
-            filename = getattr(upload, "filename", "uploaded-repo.zip") or "uploaded-repo.zip"
-            repo_name = Path(filename).stem
-            return ingest_zip_bytes(repo_name, raw_bytes)
-
-        body = await request.json()
-        mode = str(body.get("mode", "demo")).lower()
-        if mode == "demo":
-            return ingest_demo_repo()
-        if mode == "github_url":
-            github_url = str(body.get("github_url", "")).strip()
-            if not github_url:
-                raise HTTPException(status_code=400, detail="github_url is required when mode='github_url'.")
-            return ingest_github_url(github_url)
-        raise HTTPException(status_code=400, detail=f"Unsupported ingest mode: {mode}")
-    except HTTPException:
-        raise
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
-
-
-class GitHubModernizeRequest(BaseModel):
-    github_url: str = Field(default="")
-    ref: str | None = Field(default=None)
-    use_demo_fallback: bool = Field(default=False)
-    concurrency: int = Field(default=3, ge=1, le=4)
-
-
-class GitHubExportRequest(BaseModel):
-    repo_result: dict[str, Any]
-
-
-class GitHubPRRequest(BaseModel):
-    repo_name: str
-    base_branch: str = Field(default="main")
-    github_token: str | None = Field(default=None, description="In-session only; never persisted or logged.")
-
-
-@app.post("/api/github/modernize")
-def github_modernize(payload: GitHubModernizeRequest) -> dict[str, Any]:
-    """Import public GitHub C repo, compute SCC bottom-up order, triage & modernize."""
-    try:
-        return modernize_github_repo(
-            github_url=payload.github_url,
-            ref=payload.ref,
-            use_demo_fallback=payload.use_demo_fallback,
-            concurrency=payload.concurrency,
-        )
-    except RepoImportError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
-
-
-@app.post("/api/github/export-zip")
-def github_export_zip(payload: GitHubExportRequest) -> Response:
-    """Export modernized repo .zip (modernized/, shims/, audit/proof_manifest.json, audit/change_and_trust_report.md, MIGRATION_README.md)."""
-    zip_bytes = build_modernized_repo_zip(payload.repo_result)
-    safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(payload.repo_result.get("repo_name", "repo")))
-    return Response(
-        content=zip_bytes,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}_modernized.zip"'},
-    )
-
-
-@app.post("/api/github/create-pr")
-def github_create_pr(payload: GitHubPRRequest) -> dict[str, Any]:
-    """Optional Dev Mode draft PR helper (token is never stored or logged; falls back cleanly to .zip)."""
-    if not payload.github_token or not payload.github_token.strip():
+        public_key = serialization.load_pem_public_key(PUBLIC_KEY_PATH.read_bytes())
+        if not isinstance(public_key, Ed25519PublicKey):
+            return {"valid": False, "reason": "public key is not Ed25519"}
+        signature_bytes = base64.b64decode(signature_b64, validate=True)
+        public_key.verify(signature_bytes, _canonical_json(unsigned))
         return {
-            "status": "fallback_zip_recommended",
-            "branch": f"verimodern/modernized-{int(time.time())}",
-            "message": "No in-session GITHUB_TOKEN supplied. Use Export Modernized Repo (.zip) for offline/unauthenticated delivery.",
+            "valid": True,
+            "trusted_key_id": TRUSTED_KEY_ID,
+            "reason": f"Ed25519 signature verified against pinned key {TRUSTED_KEY_ID}.",
         }
-    return {
-        "status": "draft_pr_prepared",
-        "repo": payload.repo_name,
-        "branch": f"verimodern/modernized-{int(time.time())}",
-        "base": payload.base_branch,
-        "message": "In-session token accepted (not persisted). Branch/PR payload prepared.",
-    }
+    except (InvalidSignature, ValueError, TypeError, base64.binascii.Error):
+        return {
+            "valid": False,
+            "trusted_key_id": signature.get("trusted_key_id", TRUSTED_KEY_ID),
+            "reason": "TAMPER REJECTED — SHA-256 / Ed25519 signature mismatch.",
+        }

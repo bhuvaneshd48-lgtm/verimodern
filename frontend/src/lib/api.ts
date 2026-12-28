@@ -8,14 +8,7 @@ import type {
 } from '../types/verimodern';
 import { analyzeUploadedCLocal, evaluateCustomRunLocal } from './evaluateMock';
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  (typeof window !== 'undefined' &&
-  (window.location.hostname === 'localhost' ||
-    window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:8000'
-    : '')
-)
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '')
   .trim()
   .replace(/\/+$/, '');
 
@@ -25,193 +18,6 @@ export function isBackendConfigured(): boolean {
 
 export function getApiBaseUrl(): string {
   return API_BASE_URL;
-}
-
-const GEMINI_STORAGE_KEY = 'verimodern_gemini_enabled';
-
-export function getGeminiEnabledLocal(): boolean {
-  try {
-    const raw = window.localStorage.getItem(GEMINI_STORAGE_KEY);
-    if (raw === null) return true;
-    return raw !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-export function setGeminiEnabledLocal(enabled: boolean): void {
-  try {
-    window.localStorage.setItem(GEMINI_STORAGE_KEY, String(enabled));
-  } catch {
-    // ignore storage errors
-  }
-}
-
-export async function syncGeminiToggle(
-  enabled: boolean
-): Promise<{ enabled: boolean; configured: boolean }> {
-  setGeminiEnabledLocal(enabled);
-  if (isBackendConfigured()) {
-    try {
-      const data = await postJson<{ enabled: boolean; configured: boolean }>(
-        '/api/gemini-toggle',
-        { enabled },
-        5000
-      );
-      return { enabled: Boolean(data.enabled), configured: Boolean(data.configured) };
-    } catch {
-      // Backend unreachable; local toggle still protects tokens on client calls
-    }
-  }
-  return { enabled, configured: false };
-}
-
-export interface GitHubRepoFile {
-  name: string;
-  download_url: string;
-  size?: number;
-}
-
-export async function listGitHubRepoFiles(inputUrl: string): Promise<GitHubRepoFile[]> {
-  const trimmed = inputUrl.trim();
-  const parsed = new URL(trimmed);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Only http/https GitHub URLs are supported.');
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (host !== 'github.com') {
-    throw new Error('Enter a GitHub repository URL like https://github.com/owner/repo');
-  }
-  const parts = parsed.pathname.split('/').filter(Boolean);
-  if (parts.length < 2) {
-    throw new Error('Use a GitHub repo URL like https://github.com/owner/repo');
-  }
-  const owner = parts[0];
-  const repo = parts[1].replace(/\.git$/, '');
-  if (parts.length >= 5 && parts[2] === 'blob') {
-    const ref = parts[3];
-    const rest = parts.slice(4);
-    const name = rest[rest.length - 1] || 'imported.c';
-    return [
-      {
-        name,
-        download_url: `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${rest.join('/')}`,
-      },
-    ];
-  }
-
-  const ref = parts.length >= 4 && parts[2] === 'tree' ? parts[3] : '';
-  const subpath = parts.length >= 5 && parts[2] === 'tree' ? parts.slice(4).join('/') : '';
-  let apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents${subpath ? `/${subpath}` : ''}`;
-  if (ref) apiUrl += `?ref=${encodeURIComponent(ref)}`;
-
-  const apiRes = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!apiRes.ok) {
-    throw new Error(`GitHub API returned HTTP ${apiRes.status}.`);
-  }
-  const data = await apiRes.json();
-  const entries = Array.isArray(data) ? data : [data];
-  const cFiles = entries
-    .filter(
-      (e: { type?: string; name?: string; download_url?: string }) =>
-        e?.type === 'file' &&
-        typeof e.name === 'string' &&
-        (e.name.endsWith('.c') || e.name.endsWith('.h')) &&
-        typeof e.download_url === 'string'
-    )
-    .map((e: { name: string; download_url: string; size?: number }) => ({
-      name: e.name,
-      download_url: e.download_url,
-      size: e.size,
-    }));
-
-  if (cFiles.length === 0) {
-    throw new Error('No .c or .h files found in that GitHub repository.');
-  }
-  return cFiles;
-}
-
-async function resolveGitHubFile(inputUrl: string): Promise<{ rawUrl: string; filename: string }> {
-  const trimmed = inputUrl.trim();
-  const parsed = new URL(trimmed);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Only http/https GitHub URLs are supported.');
-  }
-  const host = parsed.hostname.toLowerCase();
-  if (host === 'github.com') {
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    if (parts.length < 2) {
-      throw new Error('Use a GitHub repo or file URL like https://github.com/owner/repo');
-    }
-    const owner = parts[0];
-    const repo = parts[1].replace(/\.git$/, '');
-    if (parts.length >= 5 && parts[2] === 'blob') {
-      const ref = parts[3];
-      const rest = parts.slice(4);
-      const rawFilename = rest[rest.length - 1] || 'imported.c';
-      return {
-        rawUrl: `https://raw.githubusercontent.com/${owner}/${repo}/${ref}/${rest.join('/')}`,
-        filename: rawFilename.endsWith('.c') || rawFilename.endsWith('.h') ? rawFilename : `${rawFilename}.c`,
-      };
-    }
-
-    const ref = parts.length >= 4 && parts[2] === 'tree' ? parts[3] : '';
-    const subpath = parts.length >= 5 && parts[2] === 'tree' ? parts.slice(4).join('/') : '';
-    let apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents${subpath ? `/${subpath}` : ''}`;
-    if (ref) apiUrl += `?ref=${encodeURIComponent(ref)}`;
-
-    const apiRes = await fetch(apiUrl, { headers: { Accept: 'application/vnd.github+json' } });
-    if (!apiRes.ok) {
-      throw new Error(`GitHub API returned HTTP ${apiRes.status}.`);
-    }
-    const data = await apiRes.json();
-    const entries = Array.isArray(data) ? data : [data];
-    const cFiles = entries.filter(
-      (e: { type?: string; name?: string; download_url?: string }) =>
-        e?.type === 'file' &&
-        typeof e.name === 'string' &&
-        (e.name.endsWith('.c') || e.name.endsWith('.h')) &&
-        typeof e.download_url === 'string'
-    );
-    if (cFiles.length === 0) {
-      throw new Error('No .c or .h files found in that GitHub repository.');
-    }
-    const chosen = cFiles.find((f: { name: string }) => f.name.endsWith('.c')) ?? cFiles[0];
-    return { rawUrl: chosen.download_url, filename: chosen.name };
-  }
-  if (host === 'raw.githubusercontent.com') {
-    const parts = parsed.pathname.split('/').filter(Boolean);
-    const rawFilename = parts[parts.length - 1] || 'imported.c';
-    return {
-      rawUrl: trimmed,
-      filename: rawFilename.endsWith('.c') || rawFilename.endsWith('.h') ? rawFilename : `${rawFilename}.c`,
-    };
-  }
-  throw new Error('Only github.com and raw.githubusercontent.com URLs are supported.');
-}
-
-export async function importFromGitHub(
-  url: string
-): Promise<{ filename: string; raw_c: string; source_url: string }> {
-  if (isBackendConfigured()) {
-    try {
-      return await postJson<{ filename: string; raw_c: string; source_url: string }>(
-        '/api/import-github',
-        { url },
-        15000
-      );
-    } catch {
-      // Fall back to direct browser fetch
-    }
-  }
-
-  const { rawUrl, filename } = await resolveGitHubFile(url);
-  const res = await fetch(rawUrl);
-  if (!res.ok) {
-    throw new Error(`GitHub returned HTTP ${res.status} while fetching file.`);
-  }
-  const raw_c = await res.text();
-  return { filename, raw_c, source_url: rawUrl };
 }
 
 async function postJson<T>(
@@ -241,16 +47,20 @@ export async function analyzeModule(
   filename: string,
   cCode: string
 ): Promise<{ module: VerifiedModule; source: 'live' | 'local_demo' }> {
-  if (isBackendConfigured() && getGeminiEnabledLocal()) {
+  if (isBackendConfigured()) {
     try {
       const data = await postJson<VerifiedModule>(
         '/api/analyze',
-        { module_name: filename, c_code: cCode },
-        45000
+        {
+          module_name: filename,
+          c_code: cCode,
+          use_regression_fixture: false,
+        },
+        30000
       );
       return { module: data, source: 'live' };
     } catch {
-      // Fall back gracefully to local demo mode
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
   return {
@@ -262,7 +72,8 @@ export async function analyzeModule(
 export async function runCustomInput(
   moduleName: string,
   fn: VerifiedFunction,
-  inputs: Record<string, string>
+  inputs: Record<string, string>,
+  moduleCCode?: string
 ): Promise<CustomRunResult> {
   if (isBackendConfigured()) {
     try {
@@ -272,20 +83,20 @@ export async function runCustomInput(
         typedInputs[k] = Number.isFinite(num) ? num : v;
       }
       const data = await postJson<{
-        c_output: string;
-        python_output: string;
+        c_output: string | null;
+        python_output: string | null;
         match: boolean;
         latency_ms: number;
       }>('/api/custom-run', {
         module_name: moduleName,
         function_name: fn.name,
-        c_code: fn.c_code,
+        c_code: moduleCCode || fn.c_code,
         python_code: fn.python_code,
         inputs: typedInputs,
       });
       return {
-        c_output: String(data.c_output),
-        python_output: String(data.python_output),
+        c_output: String(data.c_output ?? '—'),
+        python_output: String(data.python_output ?? '—'),
         matched: Boolean(data.match),
         comparison_mode:
           fn.c_code.trim().startsWith('double') ||
@@ -296,7 +107,7 @@ export async function runCustomInput(
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to local demo evaluator
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
   return evaluateCustomRunLocal(fn, inputs);
@@ -304,32 +115,39 @@ export async function runCustomInput(
 
 export async function optimizeFunction(
   moduleName: string,
-  fn: VerifiedFunction
+  fn: VerifiedFunction,
+  moduleCCode?: string
 ): Promise<OptimizeResult> {
-  if (isBackendConfigured() && getGeminiEnabledLocal()) {
+  if (isBackendConfigured()) {
     try {
       const data = await postJson<{
-        optimized_code: string | null;
-        optimization_verified: boolean;
-        optimization_notes: string[];
+        optimized_code?: string | null;
+        optimized_python?: string | null;
+        optimization_verified?: boolean;
+        accepted?: boolean;
+        optimization_notes?: string[];
         pass_count?: number;
+        passed?: number;
         total_tests?: number;
+        total?: number;
       }>('/api/optimize', {
         module_name: moduleName,
         function_name: fn.name,
-        c_code: fn.c_code,
+        c_code: moduleCCode || fn.c_code,
         python_code: fn.python_code,
       });
       return {
-        optimized_code: data.optimized_code,
-        optimization_verified: Boolean(data.optimization_verified),
+        optimized_code: data.optimized_code ?? data.optimized_python ?? null,
+        optimization_verified: Boolean(
+          data.optimization_verified ?? data.accepted
+        ),
         optimization_notes: data.optimization_notes ?? [],
-        pass_count: data.pass_count ?? 50,
-        total_tests: data.total_tests ?? 50,
+        pass_count: data.pass_count ?? data.passed ?? 50,
+        total_tests: data.total_tests ?? data.total ?? 50,
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to bundled optimization result
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
 
@@ -366,11 +184,12 @@ export async function verifyManifest(
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to canonical JSON comparison
+      // Automatic fallback to canonical JSON comparison if backend is unreachable
     }
   }
 
-  const unchanged = JSON.stringify(manifest) === JSON.stringify(originalManifest);
+  const unchanged =
+    JSON.stringify(manifest) === JSON.stringify(originalManifest);
   return {
     valid: unchanged,
     trusted_key_id: manifest.signature.trusted_key_id,

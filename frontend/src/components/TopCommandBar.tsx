@@ -1,6 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { listGitHubRepoFiles, type GitHubRepoFile } from '../lib/api';
 import {
   Play,
   Upload,
@@ -10,9 +8,6 @@ import {
   FileCode2,
   Sun,
   Moon,
-  Github,
-  Sparkles,
-  X,
 } from 'lucide-react';
 
 export type AppView = 'home' | 'workspace';
@@ -23,17 +18,15 @@ interface TopCommandBarProps {
   onChangeView: (view: AppView) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
+  onOpenCommandPalette: () => void;
   moduleNames: string[];
   activeModule: string;
   onSelectModule: (name: string) => void;
   onUploadFile: (file: File) => void;
-  onImportGitHub: (url: string) => Promise<void>;
   onRunVerification: () => void;
   isRunning: boolean;
   engineerMode: boolean;
   onToggleEngineerMode: () => void;
-  geminiEnabled: boolean;
-  onToggleGemini: () => void;
 }
 
 export const TopCommandBar: React.FC<TopCommandBarProps> = ({
@@ -41,71 +34,19 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
   onChangeView,
   theme,
   onToggleTheme,
+  onOpenCommandPalette,
   moduleNames,
   activeModule,
   onSelectModule,
   onUploadFile,
-  onImportGitHub,
   onRunVerification,
   isRunning,
   engineerMode,
   onToggleEngineerMode,
-  geminiEnabled,
-  onToggleGemini,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [examplesOpen, setExamplesOpen] = useState(false);
-  const [githubModalOpen, setGithubModalOpen] = useState(false);
-  const [githubUrl, setGithubUrl] = useState('');
-  const [githubFiles, setGithubFiles] = useState<GitHubRepoFile[]>([]);
-  const [githubImporting, setGithubImporting] = useState(false);
-  const [githubError, setGithubError] = useState<string | null>(null);
-
-  const handleGitHubSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = githubUrl.trim();
-    if (!trimmed) {
-      setGithubError('Please paste a GitHub repository or .c file URL.');
-      return;
-    }
-    setGithubError(null);
-    setGithubImporting(true);
-    try {
-      const files = await listGitHubRepoFiles(trimmed);
-      if (files.length === 1) {
-        await onImportGitHub(files[0].download_url);
-        setGithubModalOpen(false);
-        setGithubUrl('');
-        setGithubFiles([]);
-      } else {
-        setGithubFiles(files);
-      }
-    } catch (err) {
-      setGithubError(
-        err instanceof Error ? err.message : 'Failed to list files from GitHub.'
-      );
-    } finally {
-      setGithubImporting(false);
-    }
-  };
-
-  const handlePickGitHubFile = async (file: GitHubRepoFile) => {
-    setGithubError(null);
-    setGithubImporting(true);
-    try {
-      await onImportGitHub(file.download_url);
-      setGithubModalOpen(false);
-      setGithubUrl('');
-      setGithubFiles([]);
-    } catch (err) {
-      setGithubError(
-        err instanceof Error ? err.message : 'Failed to import selected file.'
-      );
-    } finally {
-      setGithubImporting(false);
-    }
-  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -239,19 +180,6 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
             <span>Upload .c</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setGithubError(null);
-              setGithubModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 h-[30px] px-3 text-[12px] font-medium text-[var(--text-primary)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] border border-[var(--border)] rounded-[4px] transition-colors duration-200 whitespace-nowrap"
-            title="Import a .c file directly from GitHub"
-          >
-            <Github className="w-3.5 h-3.5" />
-            <span>Import GitHub</span>
-          </button>
-
           <div className="relative" ref={dropdownRef}>
             <button
               type="button"
@@ -360,25 +288,15 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
           </>
         )}
 
-        {/* Gemini API ON/OFF Token-Saver Toggle */}
+        {/* Clickable Command Palette Pill */}
         <button
           type="button"
-          role="switch"
-          aria-checked={geminiEnabled}
-          onClick={onToggleGemini}
-          title={
-            geminiEnabled
-              ? 'Gemini API is ON (live LLM calls enabled). Click to pause and save tokens.'
-              : 'Gemini API is OFF (token-saver mode: uses local deterministic fallback).'
-          }
-          className={`flex items-center gap-1.5 h-[30px] px-2.5 rounded-[4px] border text-[11px] font-mono font-medium transition-colors duration-200 whitespace-nowrap ${
-            geminiEnabled
-              ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent-border)] hover:bg-[var(--accent-soft-hover)]'
-              : 'bg-[var(--amber-soft)] text-[var(--amber)] border-[var(--amber-border)]'
-          }`}
+          onClick={onOpenCommandPalette}
+          aria-label="Open Command Palette"
+          title="Open Command Palette (Ctrl + K)"
+          className="h-[30px] px-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1.5 font-mono text-[10.5px] transition-colors duration-200 whitespace-nowrap"
         >
-          <Sparkles className="w-3 h-3" />
-          <span>{geminiEnabled ? 'Gemini: ON' : 'Gemini: OFF'}</span>
+          <span>⌘K</span>
         </button>
 
         {/* Sun/Moon Theme Toggle */}
@@ -396,118 +314,6 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
           )}
         </button>
       </div>
-
-      {/* GitHub File Import Modal */}
-      <AnimatePresence>
-        {githubModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-[2px] p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Import C file from GitHub"
-            onClick={() => !githubImporting && setGithubModalOpen(false)}
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ type: 'spring', stiffness: 280, damping: 24 }}
-              onSubmit={handleGitHubSubmit}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[460px] rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
-            >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[var(--bg-surface-alt)]">
-              <div className="flex items-center gap-2">
-                <Github className="w-4 h-4 text-[var(--text-primary)]" />
-                <span className="text-[13px] font-semibold text-[var(--text-primary)]">
-                  Import .c File from GitHub
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setGithubModalOpen(false)}
-                disabled={githubImporting}
-                aria-label="Close GitHub import modal"
-                className="p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 space-y-3">
-              <p className="text-[12px] text-[var(--text-secondary)] leading-relaxed">
-                Paste a GitHub file URL (blob or raw). VeriModern fetches it locally and
-                runs the AST secret scrubber before any analysis.
-              </p>
-              <input
-                type="url"
-                required
-                autoFocus
-                value={githubUrl}
-                onChange={(e) => {
-                  setGithubUrl(e.target.value);
-                  if (githubFiles.length > 0) setGithubFiles([]);
-                }}
-                placeholder="https://github.com/githubaditya07/c_legacy_code"
-                className="w-full h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] text-[12px] font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-              />
-              {githubFiles.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="font-mono text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-                    Select a C file to inspect & convert ({githubFiles.length} found)
-                  </div>
-                  <div className="max-h-[180px] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg-canvas)] divide-y divide-[var(--border)]">
-                    {githubFiles.map((file) => (
-                      <button
-                        key={file.download_url}
-                        type="button"
-                        disabled={githubImporting}
-                        onClick={() => handlePickGitHubFile(file)}
-                        className="w-full flex items-center justify-between px-3 py-2 text-left hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
-                      >
-                        <span className="flex items-center gap-2 font-mono text-[12px] text-[var(--text-primary)]">
-                          <FileCode2 className="w-3.5 h-3.5 text-[var(--accent)]" />
-                          <span>{file.name}</span>
-                        </span>
-                        <span className="font-mono text-[10.5px] text-[var(--accent)]">
-                          Import & Convert →
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {githubError && (
-                <div className="rounded-lg border border-[var(--crimson-border)] bg-[var(--crimson-soft)] px-3 py-2 text-[11.5px] text-[var(--crimson)]">
-                  {githubError}
-                </div>
-              )}
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  disabled={githubImporting}
-                  onClick={() => setGithubModalOpen(false)}
-                  className="h-8 px-3 rounded-md border border-[var(--border)] bg-[var(--bg-canvas)] text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={githubImporting}
-                  className="h-8 px-3.5 rounded-md bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-text)] text-[12px] font-medium inline-flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  {githubImporting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  <span>{githubImporting ? 'Importing…' : 'Import & Verify'}</span>
-                </button>
-              </div>
-            </div>
-          </motion.form>
-        </motion.div>
-        )}
-      </AnimatePresence>
     </header>
   );
 };

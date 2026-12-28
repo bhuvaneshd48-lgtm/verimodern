@@ -10,11 +10,17 @@ export type FunctionStatus =
   | 'Manual Stub Required'
   | 'Needs Review';
 
+export type WorkspaceCanvasTab = 'split' | 'graph' | 'security';
+export type CSourceMode = 'original' | 'scrubbed';
+export type PythonPassMode = 'pass1' | 'repaired' | 'diff';
+export type RightInspectorTab = 'overview' | 'playground' | 'trust';
+
 export interface ScrubbedSecret {
   identifier: string;
   placeholder: string;
   line: number;
   reason: string;
+  raw_value?: string;
 }
 
 export interface LineMapEntry {
@@ -88,6 +94,7 @@ export interface VerifiedModule {
   module: string;
   status: ModuleStatus;
   c_code: string;
+  scrubbed_c?: string;
   python_code: string;
   optimized_code: string | null;
   optimization_verified: boolean;
@@ -144,3 +151,33 @@ export type VerificationPhase =
   | 'verified'
   | 'stub_blocked'
   | 'needs_review';
+
+export interface TestClusterMeta {
+  index: number;
+  name: string;
+  subtitle: string;
+  angleRad: number;
+  cLineRange: [number, number];
+  pyLineRange: [number, number];
+}
+
+export interface TestGraphNode {
+  id: number;
+  clusterIndex: number;
+  clusterName: string;
+  inputSummary: string;
+  cOutput: string;
+  pyPass1Output: string;
+  pyRepairedOutput: string;
+  failsInPass1: boolean;
+  failsUpToAttempt: number;
+  isStubNode?: boolean;
+  isPrimaryCounterexample: boolean;
+  cLine: number;
+  pyLine: number;
+  /** Normalized radial offsets relative to cluster anchor */
+  localAngle: number;
+  localRadius: number;
+  /** Sweep activation order (0..1) */
+  orderNorm: number;
+}
