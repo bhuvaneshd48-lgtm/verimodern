@@ -415,6 +415,10 @@ export function App() {
             loadTest={loadTest}
             isLoadTesting={isLoadTesting}
             onRunLoadTest={handleRunLoadTest}
+            onInspectMismatch={() => {
+              setSelectedRuleId('BANK_OFFER_03');
+              setActiveTab('graph');
+            }}
             plugins={plugins}
             onTogglePlugin={handleTogglePlugin}
             deltas={deltas}

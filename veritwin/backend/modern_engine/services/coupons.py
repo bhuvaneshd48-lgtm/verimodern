@@ -23,9 +23,9 @@ def compute_discounts(
 
     after_festive = max(Decimal("0.00"), subtotal - festive)
 
-    # Rule 3: Apply 10% HDFC10 bank discount, capped at ₹1,000
+    # Rule 3 (Verified): Apply 10% HDFC10 on `after_festive`, capped at ₹1,000.00
     bank = Decimal("0.00")
     if "HDFC10" in normalized:
-        bank = min(q2(subtotal * Decimal("0.10")), Decimal("1000.00"))
+        bank = min(q2(after_festive * Decimal("0.10")), Decimal("1000.00"))
 
     return festive, bank

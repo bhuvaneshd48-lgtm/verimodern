@@ -84,10 +84,8 @@ export const VeriModernCopilot: React.FC<VeriModernCopilotProps> = ({
   }, [plugins]);
 
   const computeCostDeltaPct =
-    loadTest && loadTest.legacy_p95_ms > 0
-      ? ((loadTest.modern_p95_ms - loadTest.legacy_p95_ms) /
-          loadTest.legacy_p95_ms) *
-        100
+    loadTest && loadTest.modern_rps > 0 && loadTest.legacy_rps > 0
+      ? (loadTest.legacy_rps / loadTest.modern_rps - 1) * 100
       : null;
 
   const answerQuestion = (rawQ: string): string => {
@@ -97,7 +95,7 @@ export const VeriModernCopilot: React.FC<VeriModernCopilotProps> = ({
       if (loadTest) {
         const costText =
           computeCostDeltaPct !== null
-            ? `${computeCostDeltaPct > 0 ? '+' : ''}${computeCostDeltaPct.toFixed(1)}% p95 latency delta`
+            ? `${computeCostDeltaPct > 0 ? '+' : ''}${computeCostDeltaPct.toFixed(1)}% fleet compute delta`
             : 'N/A';
         return `ShopModern v2 replaces the monolithic serial checkout (CC ${legCC ?? '—'}) with modular services executed concurrently via ThreadPoolExecutor: ${loadTest.modern_rps.toFixed(0)} req/s vs ${loadTest.legacy_rps.toFixed(0)} req/s (${loadTest.speedup_factor.toFixed(2)}× speedup, ${costText}) while holding ${loadTest.parity_held_pct.toFixed(1)}% parity across ${loadTest.total_requests} orders.`;
       }

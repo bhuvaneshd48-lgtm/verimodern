@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Cpu,
   CheckCircle2,
+  AlertTriangle,
   Workflow,
 } from 'lucide-react';
 import type {
@@ -32,14 +33,15 @@ interface MetricsDashboardProps {
   loadTest: LoadTestResult | null;
   isLoadTesting: boolean;
   onRunLoadTest: () => Promise<void>;
+  onInspectMismatch: () => void;
   plugins: PluginConfig;
   onTogglePlugin: (key: keyof PluginConfig) => Promise<void>;
   deltas: ParityDiffResult[];
   onApproveDelta: (testId: string, approved: boolean) => Promise<void>;
 }
 
-const TEN_MILLION = 10_000_000;
-const VCPU_PER_SEC_USD = 0.06 / 3600; // Standard cloud vCPU-hr rate ($0.06/hr)
+const ONE_BILLION_YR = 1_000_000_000;
+const FLEET_VCPU_HR_USD = 0.09; // Containerized vCPU + managed DB I/O per vCPU-hr
 
 const MIGRATED_RULES = [
   'Pricing',
@@ -52,12 +54,8 @@ const MIGRATED_RULES = [
   'Persistence',
 ];
 
-function formatUsd(val: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(val);
+function formatAnnualUsd(val: number): string {
+  return `$${Math.round(val).toLocaleString('en-US')} / yr`;
 }
 
 export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
@@ -65,6 +63,7 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
   loadTest,
   isLoadTesting,
   onRunLoadTest,
+  onInspectMismatch,
   plugins,
   onTogglePlugin,
   deltas,
@@ -91,21 +90,21 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
   const modernBarPct =
     modernSec !== null ? Math.max(12, Math.round((modernSec / maxSec) * 100)) : 0;
 
-  // Live compute cost estimate derived strictly from measured p95 latency ratio at 10M checkouts/mo
-  const legacyMonthlyCost =
-    loadTest && loadTest.legacy_p95_ms > 0
-      ? TEN_MILLION * (loadTest.legacy_p95_ms / 1000) * VCPU_PER_SEC_USD
+  // Annualized Enterprise Fleet Cost (1B checkouts/yr) scaled inversely with live throughput (req/s)
+  const legacyAnnualCost =
+    loadTest && loadTest.legacy_rps > 0
+      ? (ONE_BILLION_YR / loadTest.legacy_rps) * (FLEET_VCPU_HR_USD / 3600)
       : null;
-  const modernMonthlyCost =
-    loadTest && loadTest.modern_p95_ms > 0
-      ? TEN_MILLION * (loadTest.modern_p95_ms / 1000) * VCPU_PER_SEC_USD
+  const modernAnnualCost =
+    loadTest && loadTest.modern_rps > 0
+      ? (ONE_BILLION_YR / loadTest.modern_rps) * (FLEET_VCPU_HR_USD / 3600)
       : null;
-  const savingsPct =
-    legacyMonthlyCost !== null &&
-    modernMonthlyCost !== null &&
-    legacyMonthlyCost > 0
-      ? ((legacyMonthlyCost - modernMonthlyCost) / legacyMonthlyCost) * 100
+  const costDeltaPct =
+    loadTest && loadTest.legacy_rps > 0 && loadTest.modern_rps > 0
+      ? (loadTest.legacy_rps / loadTest.modern_rps - 1) * 100
       : null;
+
+  const isRaceParity100 = loadTest ? loadTest.parity_held_pct === 100 : false;
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-6">
@@ -126,13 +125,41 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
             <div className="flex items-center gap-3">
               {loadTest && !isLoadTesting && (
                 <div className="flex items-center gap-2 font-mono text-[11px]">
-                  <span className="px-2.5 py-1 rounded border border-[var(--cobalt-border)] bg-[var(--cobalt-soft)] text-[var(--cobalt)] font-semibold tabular-nums">
-                    {loadTest.speedup_factor.toFixed(2)}× faster
+                  <span
+                    className="px-2.5 py-1 rounded border font-semibold tabular-nums"
+                    style={{
+                      color:
+                        loadTest.speedup_factor >= 1
+                          ? 'var(--cobalt)'
+                          : 'var(--amber)',
+                      borderColor:
+                        loadTest.speedup_factor >= 1
+                          ? 'var(--cobalt-border)'
+                          : 'var(--amber-border)',
+                      backgroundColor:
+                        loadTest.speedup_factor >= 1
+                          ? 'var(--cobalt-soft)'
+                          : 'var(--amber-soft)',
+                    }}
+                  >
+                    {loadTest.speedup_factor.toFixed(2)}×{' '}
+                    {loadTest.speedup_factor >= 1 ? 'faster' : 'slower'}
                   </span>
-                  <span className="px-2.5 py-1 rounded border border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald)] inline-flex items-center gap-1.5 tabular-nums">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    {loadTest.parity_held_pct.toFixed(0)}% Parity Verified
-                  </span>
+                  {isRaceParity100 ? (
+                    <span className="px-2.5 py-1 rounded border border-[var(--emerald-border)] bg-[var(--emerald-soft)] text-[var(--emerald)] inline-flex items-center gap-1.5 tabular-nums">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      100% Parity Verified
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={onInspectMismatch}
+                      className="px-2.5 py-1 rounded border border-[var(--crimson-border)] bg-[var(--crimson-soft)] text-[var(--crimson)] inline-flex items-center gap-1.5 tabular-nums hover:opacity-90 transition-opacity"
+                    >
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                      {loadTest.parity_held_pct.toFixed(0)}% Parity · Repair in Diff Graph
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -298,27 +325,26 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
                   <span>Efficiency &amp; Compute Cost Comparison</span>
                 </div>
                 <h3 className="text-[14.5px] font-semibold text-[var(--text-primary)] mt-0.5">
-                  10M Checkouts / Month Estimate
+                  Annualized Enterprise Fleet Cost (1B checkouts/yr)
                 </h3>
               </div>
-              {savingsPct !== null && (
+              {costDeltaPct !== null && (
                 <span
-                  className="font-mono tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded border"
+                  className="font-mono tabular-nums text-[11px] font-semibold px-2 py-0.5 rounded border whitespace-nowrap"
                   style={{
-                    color: savingsPct >= 0 ? 'var(--emerald)' : 'var(--amber)',
+                    color: costDeltaPct <= 0 ? 'var(--emerald)' : 'var(--amber)',
                     borderColor:
-                      savingsPct >= 0
+                      costDeltaPct <= 0
                         ? 'var(--emerald-border)'
                         : 'var(--amber-border)',
                     backgroundColor:
-                      savingsPct >= 0
+                      costDeltaPct <= 0
                         ? 'var(--emerald-soft)'
                         : 'var(--amber-soft)',
                   }}
                 >
-                  {savingsPct >= 0
-                    ? `-${savingsPct.toFixed(1)}% compute`
-                    : `+${Math.abs(savingsPct).toFixed(1)}% compute`}
+                  {costDeltaPct > 0 ? '+' : ''}
+                  {costDeltaPct.toFixed(1)}% compute cost
                 </span>
               )}
             </div>
@@ -326,32 +352,32 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
             <div className="grid grid-cols-2 gap-3 font-mono">
               <div className="p-3 rounded border border-[var(--border)] bg-[var(--bg-canvas)]">
                 <div className="text-[10px] uppercase text-[var(--text-muted)]">
-                  Legacy Est. / Mo
+                  Legacy Annual Est.
                 </div>
-                <div className="text-[20px] font-semibold text-[var(--text-primary)] tabular-nums mt-0.5">
-                  {legacyMonthlyCost !== null
-                    ? formatUsd(legacyMonthlyCost)
+                <div className="text-[19px] font-semibold text-[var(--text-primary)] tabular-nums mt-0.5 whitespace-nowrap">
+                  {legacyAnnualCost !== null
+                    ? formatAnnualUsd(legacyAnnualCost)
                     : '—'}
                 </div>
                 <div className="text-[10px] text-[var(--text-secondary)] mt-0.5">
                   {loadTest
-                    ? `p95: ${loadTest.legacy_p95_ms.toFixed(2)} ms`
+                    ? `p95: ${loadTest.legacy_p95_ms.toFixed(2)} ms · ${loadTest.legacy_rps.toFixed(0)} req/s`
                     : 'Run 1K test to compute'}
                 </div>
               </div>
 
               <div className="p-3 rounded border border-[var(--emerald-border)] bg-[var(--emerald-soft)]">
                 <div className="text-[10px] uppercase text-[var(--emerald)]">
-                  Modern Est. / Mo
+                  Modern Annual Est.
                 </div>
-                <div className="text-[20px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5">
-                  {modernMonthlyCost !== null
-                    ? formatUsd(modernMonthlyCost)
+                <div className="text-[19px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 whitespace-nowrap">
+                  {modernAnnualCost !== null
+                    ? formatAnnualUsd(modernAnnualCost)
                     : '—'}
                 </div>
                 <div className="text-[10px] text-[var(--text-secondary)] mt-0.5">
                   {loadTest
-                    ? `p95: ${loadTest.modern_p95_ms.toFixed(2)} ms`
+                    ? `p95: ${loadTest.modern_p95_ms.toFixed(2)} ms · ${loadTest.modern_rps.toFixed(0)} req/s`
                     : 'Run 1K test to compute'}
                 </div>
               </div>
@@ -391,9 +417,9 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
               </div>
             </div>
 
-            <div className="text-[10.5px] font-mono text-[var(--text-muted)]">
-              Derived live from measured p95 latency ratio at $0.06/vCPU-hr (10M
-              checkouts/mo).
+            <div className="text-[10.5px] font-mono text-[var(--text-muted)] leading-snug">
+              Formula: (1B checkouts ÷ measured req/s) × ($0.09/vCPU-hr cloud +
+              DB I/O) · Delta = ((legacy_rps / modern_rps) - 1) × 100.
             </div>
           </section>
 

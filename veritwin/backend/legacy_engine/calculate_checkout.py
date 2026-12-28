@@ -174,15 +174,20 @@ def calculate_checkout(payload: dict[str, Any], persist: bool = True) -> dict[st
             "cod_eligible": False,
         }
 
-    # Rule 8: Order Persistence (deliberately slow synchronous SQLite + raw f-string SQLi anti-pattern)
+    # Rule 8: Order Persistence (real unpooled synchronous SQLite + full schema/count scan + raw f-string SQLi)
     if persist:
         try:
-            _init_legacy_db()
             conn = sqlite3.connect(LEGACY_DB_PATH)
-            # Legacy synchronous lock overhead simulated safely
-            time.sleep(0.002)
+            conn.execute("PRAGMA journal_mode=DELETE")
+            conn.execute("PRAGMA synchronous=FULL")
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS legacy_orders ("
+                "order_id TEXT PRIMARY KEY, customer TEXT, total REAL, payment_method TEXT, pincode TEXT, created_at TEXT)"
+            )
+            # Legacy unindexed full-table count check on every write
+            conn.execute("SELECT COUNT(*) FROM legacy_orders").fetchone()
             sql = (
-                f"INSERT INTO legacy_orders (order_id, customer, total, payment_method, pincode, created_at) "
+                f"INSERT OR REPLACE INTO legacy_orders (order_id, customer, total, payment_method, pincode, created_at) "
                 f"VALUES ('{oid}', '{cust_nm}', {round(t_amt, 2)}, '{pmt}', '{pin}', '{ts_str}')"
             )
             conn.execute(sql)

@@ -29,12 +29,10 @@ export const JudgeBenchmarkStrip: React.FC<JudgeBenchmarkStripProps> = ({
   const legSec = metrics?.static.legacy.security.total_findings ?? null;
   const modSec = metrics?.static.modern.security_findings ?? null;
 
-  // Live compute cost delta derived strictly from legacy vs modern latency ratio
+  // Live cloud compute cost delta derived strictly from measured throughput ratio (1/speedup - 1)
   const computeCostDeltaPct =
-    loadTest && loadTest.legacy_p95_ms > 0
-      ? ((loadTest.modern_p95_ms - loadTest.legacy_p95_ms) /
-          loadTest.legacy_p95_ms) *
-        100
+    loadTest && loadTest.modern_rps > 0 && loadTest.legacy_rps > 0
+      ? (loadTest.legacy_rps / loadTest.modern_rps - 1) * 100
       : null;
 
   const hasMismatch = mismatchCount !== null && mismatchCount > 0;
@@ -171,7 +169,7 @@ export const JudgeBenchmarkStrip: React.FC<JudgeBenchmarkStripProps> = ({
                   {computeCostDeltaPct.toFixed(1)}%
                 </span>
                 <span className="font-mono text-[10.5px] text-[var(--text-secondary)] truncate">
-                  p95 ratio
+                  rps ratio
                 </span>
               </>
             ) : (
