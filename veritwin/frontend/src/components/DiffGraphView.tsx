@@ -25,50 +25,75 @@ interface DiffGraphViewProps {
 }
 
 const STATUS_BAR_COLOR: Record<GraphNodeStatus, string> = {
-  emerald: '#059669',
-  crimson: '#DC2626',
-  amber: '#D97706',
+  emerald: 'var(--emerald)',
+  crimson: 'var(--crimson)',
+  amber: 'var(--amber)',
   violet_dashed: '#64748B',
 };
 
-const VeriTwinNode: React.FC<NodeProps<GraphNodeData & { dimmed?: boolean; mode: GraphMode }>> = ({
-  data,
-  selected,
-}) => {
+const VeriModernNode: React.FC<
+  NodeProps<GraphNodeData & { dimmed?: boolean; mode: GraphMode }>
+> = ({ data, selected }) => {
   const accentColor = STATUS_BAR_COLOR[data.parity_status];
   const isDashed = data.parity_status === 'violet_dashed';
+  const isCrimson = data.parity_status === 'crimson';
 
   return (
     <div
-      className={`relative w-[280px] rounded-md bg-[#FFFFFF] border text-left transition-opacity duration-150 ${
-        isDashed ? 'border-dashed border-[#94A3B8]' : 'border-[#E4E4E0]'
-      } ${selected ? 'ring-2 ring-[#1D4ED8]' : ''} ${data.dimmed ? 'opacity-40' : 'opacity-100'}`}
+      className={`relative w-[286px] rounded-md bg-[var(--bg-surface)] text-left transition-all duration-300 ${
+        isDashed
+          ? 'border border-dashed border-[var(--border-strong)]'
+          : isCrimson
+            ? 'border-[1.5px] border-[var(--crimson)]'
+            : 'border-[1.5px] border-[var(--border-strong)]'
+      } ${selected ? 'ring-2 ring-[var(--cobalt)]' : ''} ${
+        data.dimmed ? 'opacity-65' : 'opacity-100'
+      }`}
     >
       <div
-        className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-md"
+        className="absolute left-0 top-0 bottom-0 w-[4px] rounded-l-[5px] transition-colors duration-300"
         style={{ backgroundColor: accentColor }}
       />
-      <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[#1D4ED8]" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!w-2 !h-2 !border-[var(--bg-surface)]"
+        style={{ backgroundColor: accentColor }}
+      />
       <div className="px-3.5 py-2.5 pl-4 space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[#52525B]">
+          <span
+            className="font-mono text-[10px] font-semibold uppercase tracking-wider"
+            style={{
+              color: isCrimson ? 'var(--crimson)' : 'var(--text-secondary)',
+            }}
+          >
             {data.rule_id}
           </span>
-          <span className="font-mono text-[10px] text-[#9CA3AF]">
+          <span className="font-mono tabular-nums text-[10px] text-[var(--text-muted)]">
             L{data.line_range[0]}–{data.line_range[1]}
           </span>
         </div>
-        <div className="text-[12.5px] font-semibold text-[#111111] truncate">{data.label}</div>
-        <div className="font-mono text-[10.5px] text-[#52525B] truncate">
+        <div className="text-[13px] font-semibold text-[var(--text-primary)] truncate">
+          {data.label}
+        </div>
+        <div className="font-mono text-[10.5px] text-[var(--text-secondary)] truncate">
           {data.file_path} · {data.function_name}()
         </div>
       </div>
-      <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-[#1D4ED8]" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="!w-2 !h-2 !border-[var(--bg-surface)]"
+        style={{ backgroundColor: accentColor }}
+      />
     </div>
   );
 };
 
-const PacketEdge: React.FC<EdgeProps<{ parity_status?: GraphNodeStatus; active?: boolean }>> = ({
+const PacketEdge: React.FC<
+  EdgeProps<{ parity_status?: GraphNodeStatus; active?: boolean }>
+> = ({
   id,
   sourceX,
   sourceY,
@@ -86,14 +111,27 @@ const PacketEdge: React.FC<EdgeProps<{ parity_status?: GraphNodeStatus; active?:
     targetY,
     targetPosition,
   });
-  const isCrimson = data?.parity_status === 'crimson';
-  const strokeColor = data?.active
-    ? '#1D4ED8'
-    : isCrimson
+
+  const status = data?.parity_status ?? 'emerald';
+  const isCrimson = status === 'crimson';
+  const isAmber = status === 'amber';
+  const isDashed = status === 'violet_dashed';
+
+  const strokeColor = isCrimson
+    ? 'var(--crimson)'
+    : isAmber
+      ? 'var(--amber)'
+      : data?.active
+        ? 'var(--cobalt)'
+        : isDashed
+          ? '#64748B'
+          : 'var(--emerald)';
+
+  const packetColor = isCrimson
     ? '#DC2626'
-    : data?.parity_status === 'amber'
-    ? '#D97706'
-    : '#94A3B8';
+    : isAmber
+      ? '#D97706'
+      : '#059669';
 
   return (
     <g>
@@ -102,17 +140,37 @@ const PacketEdge: React.FC<EdgeProps<{ parity_status?: GraphNodeStatus; active?:
         d={edgePath}
         fill="none"
         stroke={strokeColor}
-        strokeWidth={data?.active ? 2.2 : 1.4}
-        strokeDasharray={data?.parity_status === 'violet_dashed' ? '5 4' : undefined}
+        strokeWidth={isCrimson || data?.active ? 2.2 : 1.5}
+        strokeOpacity={isDashed ? 0.5 : isCrimson || data?.active ? 0.95 : 0.65}
+        strokeDasharray={isDashed ? '5 4' : undefined}
+        style={{ transition: 'stroke 420ms ease, stroke-opacity 420ms ease' }}
       />
-      <circle r="3.2" fill={isCrimson ? '#DC2626' : '#1D4ED8'}>
-        <animateMotion dur={isCrimson ? '1.2s' : '2.2s'} repeatCount="indefinite" path={edgePath} />
-      </circle>
+      {!isDashed && (
+        <circle
+          r={isCrimson ? 4.4 : 3.2}
+          fill={packetColor}
+          style={{ transition: 'fill 420ms ease' }}
+        >
+          <animateMotion
+            dur={isCrimson ? '1.35s' : '2.4s'}
+            repeatCount="indefinite"
+            path={edgePath}
+          />
+          {isCrimson && (
+            <animate
+              attributeName="r"
+              values="3.8;5.4;3.8"
+              dur="0.9s"
+              repeatCount="indefinite"
+            />
+          )}
+        </circle>
+      )}
     </g>
   );
 };
 
-const nodeTypes = { veritwinNode: VeriTwinNode };
+const nodeTypes = { veritwinNode: VeriModernNode };
 const edgeTypes = { packetEdge: PacketEdge };
 
 export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
@@ -126,13 +184,30 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
   const [mode, setMode] = useState<GraphMode>('parity_drift');
   const [inspectedNode, setInspectedNode] = useState<GraphNodeData | null>(null);
 
+  // Sync inspector to the matching MODERN node first so headers & snippets always show real modern paths
   useEffect(() => {
     if (!graph || !selectedRuleId) return;
-    const match = graph.nodes.find((n) => n.data.rule_id === selectedRuleId);
-    if (match) {
-      setInspectedNode(match.data);
+    const modernMatch = graph.nodes.find(
+      (n) => n.data.rule_id === selectedRuleId && n.data.side === 'modern'
+    );
+    const anyMatch = graph.nodes.find((n) => n.data.rule_id === selectedRuleId);
+    const resolved = modernMatch ?? anyMatch;
+    if (resolved) {
+      setInspectedNode(resolved.data);
     }
   }, [graph, selectedRuleId]);
+
+  const modernFilePathForInspected = useMemo(() => {
+    if (!inspectedNode) return '';
+    if (inspectedNode.side === 'modern' || inspectedNode.side === 'plugin') {
+      return inspectedNode.file_path;
+    }
+    const pairedModern = graph?.nodes.find(
+      (n) =>
+        n.data.rule_id === inspectedNode.rule_id && n.data.side === 'modern'
+    );
+    return pairedModern?.data.file_path ?? 'Pruned (dead branch)';
+  }, [graph, inspectedNode]);
 
   const flowNodes = useMemo(() => {
     if (!graph) return [];
@@ -169,7 +244,7 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
 
   if (!graph) {
     return (
-      <div className="flex-1 flex items-center justify-center text-[13px] text-[#52525B]">
+      <div className="flex-1 flex items-center justify-center text-[13px] text-[var(--text-secondary)]">
         Loading AST Traceability Graph…
       </div>
     );
@@ -179,7 +254,7 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
     <div className="flex-1 min-h-0 flex relative overflow-hidden">
       <div className="flex-1 h-full relative">
         {/* Floating Top-Left Mode Switcher */}
-        <div className="absolute top-4 left-4 z-10 inline-flex rounded-md border border-[#E4E4E0] bg-[#FFFFFF] p-0.5">
+        <div className="absolute top-4 left-4 z-10 inline-flex rounded-md border border-[var(--border)] bg-[var(--bg-surface)] p-0.5">
           {(
             [
               { id: 'control_flow', label: 'Control-Flow' },
@@ -193,8 +268,8 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
               onClick={() => setMode(item.id)}
               className={`px-3 py-1.5 rounded text-[11.5px] font-medium transition-colors duration-150 ${
                 mode === item.id
-                  ? 'bg-[#111111] text-[#FFFFFF]'
-                  : 'text-[#52525B] hover:text-[#111111]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               {item.label}
@@ -209,29 +284,47 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
           edgeTypes={edgeTypes}
           fitView
           onNodeClick={(_, node) => {
-            const d = node.data as GraphNodeData;
-            setInspectedNode(d);
-            onSelectRuleId(d.rule_id);
+            const clicked = node.data as GraphNodeData;
+            // When clicking a legacy node that has a modern counterpart, keep inspector consistent
+            setInspectedNode(clicked);
+            onSelectRuleId(clicked.rule_id);
           }}
           onPaneClick={() => {
             setInspectedNode(null);
             onSelectRuleId(null);
           }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#D4D4D0" />
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1}
+            color="#94A3B8"
+            style={{ opacity: 0.35 }}
+          />
           <Controls />
         </ReactFlow>
       </div>
 
       {/* Right Slide-Over Inspector Drawer */}
       {inspectedNode && (
-        <aside className="w-[460px] shrink-0 h-full bg-[#FFFFFF] border-l border-[#E4E4E0] flex flex-col overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-[#E4E4E0] flex items-center justify-between bg-[#F2F2EF]">
-            <div>
-              <div className="font-mono text-[10.5px] uppercase text-[#52525B]">
-                {inspectedNode.rule_id} • {inspectedNode.parity_status.toUpperCase()}
+        <aside className="w-[460px] shrink-0 h-full bg-[var(--bg-surface)] border-l border-[var(--border)] flex flex-col overflow-hidden transition-colors duration-150">
+          <div className="px-5 py-3.5 border-b border-[var(--border)] flex items-center justify-between bg-[var(--bg-elevated)]">
+            <div className="min-w-0">
+              <div
+                className="font-mono text-[10.5px] font-semibold uppercase"
+                style={{
+                  color:
+                    inspectedNode.parity_status === 'crimson'
+                      ? 'var(--crimson)'
+                      : inspectedNode.parity_status === 'emerald'
+                        ? 'var(--emerald)'
+                        : 'var(--text-secondary)',
+                }}
+              >
+                {inspectedNode.rule_id} •{' '}
+                {inspectedNode.parity_status.toUpperCase()}
               </div>
-              <h3 className="text-[14px] font-semibold text-[#111111]">
+              <h3 className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
                 {inspectedNode.label}
               </h3>
             </div>
@@ -241,7 +334,7 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
                 setInspectedNode(null);
                 onSelectRuleId(null);
               }}
-              className="p-1.5 rounded hover:bg-[#E4E4E0] text-[#52525B]"
+              className="p-1.5 rounded hover:bg-[var(--border)] text-[var(--text-secondary)]"
               aria-label="Close inspector drawer"
             >
               <X className="w-4 h-4" />
@@ -249,64 +342,92 @@ export const DiffGraphView: React.FC<DiffGraphViewProps> = ({
           </div>
 
           <div className="flex-1 overflow-y-auto p-5 space-y-4">
-            <p className="text-[12.5px] text-[#52525B] leading-relaxed">
+            <p className="text-[12.5px] text-[var(--text-secondary)] leading-relaxed">
               {inspectedNode.summary}
             </p>
 
             {/* Failing Diff & Live Gemini Repair CTA */}
-            {inspectedNode.parity_status === 'crimson' && inspectedNode.failing_diff && (
-              <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-4 space-y-3">
-                <div className="flex items-center gap-2 text-[#B91C1C] font-semibold text-[12.5px]">
-                  <AlertTriangle className="w-4 h-4" />
-                  <span>Parity Mismatch Detected</span>
-                </div>
-                <div className="font-mono text-[11.5px] text-[#111111] space-y-1">
-                  <div>Field: {inspectedNode.failing_diff.field}</div>
-                  <div>Legacy Output: ₹{String(inspectedNode.failing_diff.legacy_val)}</div>
-                  <div>Modern Output: ₹{String(inspectedNode.failing_diff.modern_val)}</div>
-                </div>
-
-                {repairSteps.length > 0 && (
-                  <div className="rounded border border-[#E4E4E0] bg-[#FFFFFF] p-2.5 font-mono text-[11px] text-[#047857] space-y-1">
-                    {repairSteps.map((st, idx) => (
-                      <div key={idx} className="flex items-center gap-1.5">
-                        <CheckCircle2 className="w-3 h-3 shrink-0" />
-                        <span>{st}</span>
-                      </div>
-                    ))}
+            {inspectedNode.parity_status === 'crimson' &&
+              inspectedNode.failing_diff && (
+                <div className="rounded-md border border-[var(--crimson-border)] bg-[var(--crimson-soft)] p-4 space-y-3">
+                  <div className="flex items-center gap-2 text-[var(--crimson)] font-semibold text-[12.5px]">
+                    <AlertTriangle className="w-4 h-4" />
+                    <span>Parity Mismatch Detected</span>
                   </div>
-                )}
+                  <div className="font-mono tabular-nums text-[11.5px] text-[var(--text-primary)] space-y-1">
+                    <div>Field: {inspectedNode.failing_diff.field}</div>
+                    <div>
+                      Legacy Output: ₹
+                      {String(inspectedNode.failing_diff.legacy_val)}
+                    </div>
+                    <div>
+                      Modern Output: ₹
+                      {String(inspectedNode.failing_diff.modern_val)}
+                    </div>
+                  </div>
 
-                <button
-                  type="button"
-                  disabled={isRepairing}
-                  onClick={() => onRepairRule(inspectedNode)}
-                  className="w-full h-9 rounded-md bg-[#111111] hover:bg-[#27272A] text-[#FFFFFF] text-[12px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  <Wrench className="w-3.5 h-3.5" />
-                  <span>
-                    {isRepairing ? 'Patching & Re-Verifying 55 Tests…' : 'Generate Verified Fix with Gemini'}
-                  </span>
-                </button>
-              </div>
-            )}
+                  {repairSteps.length > 0 && (
+                    <div className="rounded border border-[var(--border)] bg-[var(--bg-surface)] p-2.5 font-mono text-[11px] text-[var(--emerald)] space-y-1">
+                      {repairSteps.map((st, idx) => (
+                        <div key={idx} className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
+                          <span>{st}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isRepairing}
+                    onClick={() => onRepairRule(inspectedNode)}
+                    className="w-full h-9 rounded-md bg-[var(--btn-primary-bg)] hover:bg-[var(--btn-primary-hover)] text-[var(--btn-primary-text)] text-[12px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    <span>
+                      {isRepairing
+                        ? 'Patching & Re-Verifying 55 Tests…'
+                        : 'Generate Verified Fix with Gemini'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+            {/* Verified Banner after Repair */}
+            {inspectedNode.parity_status === 'emerald' &&
+              repairSteps.length > 0 && (
+                <div className="rounded-md border border-[var(--emerald-border)] bg-[var(--emerald-soft)] p-3.5 space-y-1.5">
+                  <div className="flex items-center gap-2 text-[var(--emerald)] font-semibold text-[12px]">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Verified 100% Parity Restored</span>
+                  </div>
+                  {repairSteps.map((st, idx) => (
+                    <div
+                      key={idx}
+                      className="font-mono text-[10.5px] text-[var(--text-secondary)]"
+                    >
+                      {st}
+                    </div>
+                  ))}
+                </div>
+              )}
 
             {/* Legacy Code Snippet */}
             <div className="space-y-1.5">
-              <div className="font-mono text-[10.5px] uppercase text-[#52525B]">
-                Legacy Source (calculate_checkout.py)
+              <div className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                Legacy Source (legacy_engine/calculate_checkout.py)
               </div>
-              <pre className="p-3 rounded-md border border-[#E4E4E0] bg-[#F2F2EF] font-mono text-[11px] text-[#111111] overflow-x-auto leading-relaxed">
+              <pre className="p-3 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-primary)] overflow-x-auto leading-relaxed">
                 {inspectedNode.legacy_code_snippet}
               </pre>
             </div>
 
-            {/* Modern Code Snippet */}
+            {/* Modern Code Snippet (always real modern file path!) */}
             <div className="space-y-1.5">
-              <div className="font-mono text-[10.5px] uppercase text-[#52525B]">
-                Modern Service ({inspectedNode.file_path})
+              <div className="font-mono text-[10.5px] uppercase text-[var(--text-muted)]">
+                Modern Service ({modernFilePathForInspected})
               </div>
-              <pre className="p-3 rounded-md border border-[#E4E4E0] bg-[#F2F2EF] font-mono text-[11px] text-[#111111] overflow-x-auto leading-relaxed">
+              <pre className="p-3 rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] font-mono text-[11px] text-[var(--text-primary)] overflow-x-auto leading-relaxed">
                 {inspectedNode.modern_code_snippet}
               </pre>
             </div>

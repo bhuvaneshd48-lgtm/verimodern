@@ -23,8 +23,11 @@ def test_static_metrics_real() -> None:
 
 
 def test_seeded_bug_detected_and_repaired() -> None:
+    from gemini_pipeline import reset_demo_bug
+
     original_coupons = COUPONS_FILE.read_text(encoding="utf-8")
     try:
+        reset_demo_bug()
         before = run_differential_harness(PluginConfig())
         assert before["mismatches"] > 0
 
@@ -35,6 +38,7 @@ def test_seeded_bug_detected_and_repaired() -> None:
     finally:
         # Restore seeded state so demo starts with live repairable bug
         COUPONS_FILE.write_text(original_coupons, encoding="utf-8")
+        reset_demo_bug()
 
 
 def test_load_test_real() -> None:
@@ -42,3 +46,28 @@ def test_load_test_real() -> None:
     assert res.total_requests == 40
     assert res.legacy_rps > 0
     assert res.modern_rps > 0
+
+
+def test_reset_demo_bug_endpoint_idempotent() -> None:
+    from fastapi.testclient import TestClient
+    from main import app
+
+    client = TestClient(app)
+
+    # First repair so modern engine reaches 100% parity
+    repair_modern_service("BANK_OFFER_03", use_live_gemini=False)
+    repaired = run_differential_harness(PluginConfig())
+    assert repaired["mismatches"] == 0
+    assert repaired["parity_pct"] == 100.0
+
+    # Reset via POST /api/demo/reset-bug (call twice to prove idempotency)
+    for _ in range(2):
+        resp = client.post("/api/demo/reset-bug")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["mismatch_count"] > 0
+        assert body["parity_pct"] < 100.0
+        bank_node = next(
+            n for n in body["graph"]["nodes"] if n["id"] == "mod-BANK_OFFER_03"
+        )
+        assert bank_node["data"]["parity_status"] == "crimson"

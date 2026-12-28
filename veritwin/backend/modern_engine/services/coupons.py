@@ -23,8 +23,7 @@ def compute_discounts(
 
     after_festive = max(Decimal("0.00"), subtotal - festive)
 
-    # SEEDED INITIAL BUG: HDFC10 is mistakenly calculated on `subtotal` instead of `after_festive`.
-    # Live Gemini Auto-Repair will patch this to `after_festive * Decimal("0.10")`.
+    # Rule 3: Apply 10% HDFC10 bank discount, capped at ₹1,000
     bank = Decimal("0.00")
     if "HDFC10" in normalized:
         bank = min(q2(subtotal * Decimal("0.10")), Decimal("1000.00"))

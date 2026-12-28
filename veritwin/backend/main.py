@@ -1,4 +1,4 @@
-"""VeriTwin (ShopTwin Edition) FastAPI Gateway."""
+"""VeriModern (ShopTwin Edition) FastAPI Gateway."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from gemini_pipeline import (
     extract_business_rules,
     generate_line_mappings,
     repair_modern_service,
+    reset_demo_bug,
 )
 from modern_engine.plugins.async_invoice import INVOICE_DISPATCH_LOG
 from schemas import (
@@ -44,9 +45,9 @@ from schemas import (
 )
 
 app = FastAPI(
-    title="VeriTwin (ShopTwin Edition)",
+    title="VeriModern (ShopTwin Edition)",
     version="1.0.0",
-    description="Dual-Execution Legacy Modernization Workbench",
+    description="End-to-End Legacy Modernization & Live Dual-Execution Proof",
 )
 
 app.add_middleware(
@@ -73,7 +74,22 @@ def _get_rules() -> list[BusinessRule]:
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    return {"status": "ok", "service": "veritwin-shoptwin"}
+    return {"status": "ok", "service": "verimodern-shoptwin"}
+
+
+@app.post("/api/demo/reset-bug")
+def demo_reset_bug() -> dict[str, Any]:
+    """Idempotently restore the seeded BANK_OFFER_03 (HDFC10) mismatch bug and hot-reload."""
+    _APPROVED_DELTAS.clear()
+    reset_info = reset_demo_bug()
+    harness = run_differential_harness(_PLUGIN_CONFIG)
+    graph = get_graph()
+    return {
+        "reset": reset_info,
+        "parity_pct": harness["parity_pct"],
+        "mismatch_count": harness["mismatches"],
+        "graph": graph.model_dump(),
+    }
 
 
 @app.get("/api/plugins")

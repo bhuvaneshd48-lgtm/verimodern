@@ -124,3 +124,19 @@ export async function approveDelta(testId: string, approved: boolean): Promise<{
     body: JSON.stringify({ test_id: testId, approved }),
   });
 }
+
+export async function resetDemoBug(): Promise<{
+  reset: {
+    rule_id: string;
+    coupon_code: string;
+    reset_file: string;
+    status: string;
+  };
+  parity_pct: number;
+  mismatch_count: number;
+  graph: GraphPayload;
+}> {
+  return requestJson('/api/demo/reset-bug', {
+    method: 'POST',
+  });
+}

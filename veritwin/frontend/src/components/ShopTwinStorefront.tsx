@@ -66,7 +66,7 @@ export const ShopTwinStorefront: React.FC<ShopTwinStorefrontProps> = ({
   const [items, setItems] = useState<CartItemInput[]>(INITIAL_ITEMS);
   const [selectedCoupons, setSelectedCoupons] = useState<string[]>(['BBD20', 'HDFC10']);
   const [useSupercoins, setUseSupercoins] = useState(true);
-  const [pincode, setPincode] = useState('560064');
+  const [pincode, setPincode] = useState('560001');
   const [paymentMethod, setPaymentMethod] = useState<'UPI' | 'COD'>('UPI');
 
   const updateQty = (sku: string, delta: number) => {

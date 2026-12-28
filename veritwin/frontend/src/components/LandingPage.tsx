@@ -246,9 +246,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterWorkbench }) =>
             <rect x="3" y="3" width="11" height="11" stroke="#111111" strokeWidth="1.8" />
             <rect x="10" y="10" width="11" height="11" stroke="#1D4ED8" strokeWidth="1.8" />
           </svg>
-          <span className="font-bold text-[14px] tracking-tight text-[#111111]">VeriTwin</span>
+          <span className="font-bold text-[14px] tracking-tight text-[#111111]">VeriModern</span>
           <span className="font-mono text-[11px] text-[#52525B] px-2 py-0.5 rounded border border-[#E4E4E0] bg-[#FFFFFF]">
-            CODERED &apos;26 · PS 01
+            ShopTwin Edition
           </span>
         </div>
 
@@ -265,10 +265,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterWorkbench }) =>
             VERIFIED AI LEGACY MODERNIZATION
           </div>
           <h1 className="mt-3 text-[56px] sm:text-[64px] font-bold tracking-tight leading-none text-[#111111]">
-            VeriTwin.
+            VeriModern.
           </h1>
           <p className="mt-4 text-[16px] text-[#52525B]">
-            Translate legacy code. Prove 100% behavioral parity before cutover.
+            End-to-End Legacy Modernization &amp; Live Dual-Execution Proof.
           </p>
           <div className="mt-8">
             <button

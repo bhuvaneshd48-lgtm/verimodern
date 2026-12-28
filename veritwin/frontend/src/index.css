@@ -2,11 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F1F5F9;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --emerald: #059669;
+  --emerald-soft: rgba(5, 150, 105, 0.08);
+  --emerald-border: rgba(5, 150, 105, 0.28);
+  --crimson: #DC2626;
+  --crimson-soft: rgba(220, 38, 38, 0.08);
+  --crimson-border: rgba(220, 38, 38, 0.28);
+  --cobalt: #2563EB;
+  --cobalt-soft: rgba(37, 99, 235, 0.08);
+  --cobalt-border: rgba(37, 99, 235, 0.28);
+  --amber: #B45309;
+  --amber-soft: rgba(217, 119, 6, 0.1);
+  --amber-border: rgba(217, 119, 6, 0.3);
+  --btn-primary-bg: #0F172A;
+  --btn-primary-hover: #1E293B;
+  --btn-primary-text: #FFFFFF;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-canvas: #09090B;
+  --bg-surface: #111113;
+  --bg-elevated: #18181B;
+  --border: #27272A;
+  --border-strong: #3F3F46;
+  --text-primary: #F4F4F5;
+  --text-secondary: #A1A1AA;
+  --text-muted: #71717A;
+  --emerald: #10B981;
+  --emerald-soft: rgba(16, 185, 129, 0.12);
+  --emerald-border: rgba(16, 185, 129, 0.32);
+  --crimson: #EF4444;
+  --crimson-soft: rgba(239, 68, 68, 0.12);
+  --crimson-border: rgba(239, 68, 68, 0.35);
+  --cobalt: #3B82F6;
+  --cobalt-soft: rgba(59, 130, 246, 0.12);
+  --cobalt-border: rgba(59, 130, 246, 0.35);
+  --amber: #F59E0B;
+  --amber-soft: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.35);
+  --btn-primary-bg: #F4F4F5;
+  --btn-primary-hover: #E4E4E7;
+  --btn-primary-text: #09090B;
+}
+
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-    background-color: #f9f9f8;
-    color: #111111;
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   code,
@@ -19,6 +75,116 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Harmonize existing Swiss Precision Lab cards & controls across Light (#F8FAFC/#FFFFFF/#E2E8F0) */
+[data-theme='light'] .bg-\[\#F9F9F8\] {
+  background-color: #F8FAFC !important;
+}
+[data-theme='light'] .bg-\[\#F2F2EF\] {
+  background-color: #F1F5F9 !important;
+}
+[data-theme='light'] .border-\[\#E4E4E0\] {
+  border-color: #E2E8F0 !important;
+}
+[data-theme='light'] .text-\[\#111111\] {
+  color: #0F172A !important;
+}
+[data-theme='light'] .text-\[\#52525B\] {
+  color: #475569 !important;
+}
+[data-theme='light'] .text-\[\#047857\] {
+  color: #059669 !important;
+}
+[data-theme='light'] .text-\[\#B91C1C\] {
+  color: #DC2626 !important;
+}
+[data-theme='light'] .text-\[\#1D4ED8\] {
+  color: #2563EB !important;
+}
+
+/* Cohesive high-contrast Dark Mode overrides for existing sub-views */
+[data-theme='dark'] .bg-\[\#F9F9F8\],
+[data-theme='dark'] .bg-\[\#F8FAFC\] {
+  background-color: #09090B !important;
+}
+[data-theme='dark'] .bg-\[\#FFFFFF\],
+[data-theme='dark'] .bg-white,
+[data-theme='dark'] .bg-white\/85 {
+  background-color: #111113 !important;
+}
+[data-theme='dark'] .bg-\[\#F2F2EF\],
+[data-theme='dark'] .bg-\[\#F1F5F9\] {
+  background-color: #18181B !important;
+}
+[data-theme='dark'] .border-\[\#E4E4E0\],
+[data-theme='dark'] .border-\[\#E2E8F0\],
+[data-theme='dark'] .border-\[\#D4D4D0\] {
+  border-color: #27272A !important;
+}
+[data-theme='dark'] .text-\[\#111111\],
+[data-theme='dark'] .text-\[\#0F172A\] {
+  color: #F4F4F5 !important;
+}
+[data-theme='dark'] .text-\[\#52525B\],
+[data-theme='dark'] .text-\[\#475569\] {
+  color: #A1A1AA !important;
+}
+[data-theme='dark'] .bg-\[\#111111\] {
+  background-color: #F4F4F5 !important;
+  color: #09090B !important;
+}
+[data-theme='dark'] .bg-\[\#111111\] span,
+[data-theme='dark'] .bg-\[\#111111\] svg {
+  color: #09090B !important;
+}
+[data-theme='dark'] .bg-\[\#ECFDF5\] {
+  background-color: rgba(16, 185, 129, 0.12) !important;
+}
+[data-theme='dark'] .border-\[\#A7F3D0\] {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+[data-theme='dark'] .text-\[\#047857\] {
+  color: #10B981 !important;
+}
+[data-theme='dark'] .bg-\[\#FEF2F2\] {
+  background-color: rgba(239, 68, 68, 0.12) !important;
+}
+[data-theme='dark'] .border-\[\#FECACA\] {
+  border-color: rgba(239, 68, 68, 0.38) !important;
+}
+[data-theme='dark'] .text-\[\#B91C1C\] {
+  color: #EF4444 !important;
+}
+[data-theme='dark'] .bg-\[\#EFF6FF\] {
+  background-color: rgba(59, 130, 246, 0.12) !important;
+}
+[data-theme='dark'] .border-\[\#BFDBFE\] {
+  border-color: rgba(59, 130, 246, 0.35) !important;
+}
+[data-theme='dark'] .text-\[\#1D4ED8\] {
+  color: #3B82F6 !important;
+}
+[data-theme='dark'] .bg-\[\#FFFBEB\] {
+  background-color: rgba(245, 158, 11, 0.12) !important;
+}
+[data-theme='dark'] .border-\[\#FDE68A\] {
+  border-color: rgba(245, 158, 11, 0.35) !important;
+}
+[data-theme='dark'] .text-\[\#B45309\] {
+  color: #F59E0B !important;
+}
+[data-theme='dark'] .react-flow__pane {
+  background-color: #09090B !important;
+}
+[data-theme='dark'] .react-flow__controls {
+  background: #111113 !important;
+  border: 1px solid #27272A !important;
+}
+[data-theme='dark'] .react-flow__controls-button {
+  background: #111113 !important;
+  border-bottom: 1px solid #27272A !important;
+  fill: #F4F4F5 !important;
 }
 
 /* Crisp Swiss Precision packet motion along rails */

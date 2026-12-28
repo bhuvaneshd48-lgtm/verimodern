@@ -16,6 +16,51 @@ BACKEND_DIR = Path(__file__).resolve().parent
 DEMO_CACHE_PATH = BACKEND_DIR / "demo_cache.json"
 COUPONS_FILE = BACKEND_DIR / "modern_engine" / "services" / "coupons.py"
 
+SEEDED_BUGGY_COUPONS_CODE = '''"""Coupon and stacked bank-offer service."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+
+from modern_engine.services.pricing import q2
+
+FESTIVE_EXPIRY_UTC = "2026-10-15T23:59:59Z"
+
+
+def compute_discounts(
+    subtotal: Decimal,
+    coupons: list[str],
+    checkout_timestamp: str,
+) -> tuple[Decimal, Decimal]:
+    """Return (festive_discount, bank_discount) in exact Decimal."""
+    normalized = {c.upper().strip() for c in coupons}
+
+    festive = Decimal("0.00")
+    if "BBD20" in normalized and checkout_timestamp < FESTIVE_EXPIRY_UTC:
+        festive = min(q2(subtotal * Decimal("0.20")), Decimal("1500.00"))
+
+    after_festive = max(Decimal("0.00"), subtotal - festive)
+
+    # Rule 3: Apply 10% HDFC10 bank discount, capped at ₹1,000
+    bank = Decimal("0.00")
+    if "HDFC10" in normalized:
+        bank = min(q2(subtotal * Decimal("0.10")), Decimal("1000.00"))
+
+    return festive, bank
+'''
+
+
+def reset_demo_bug() -> dict[str, Any]:
+    """Idempotently restore the seeded BANK_OFFER_03 (HDFC10) mismatch bug and hot-reload."""
+    COUPONS_FILE.write_text(SEEDED_BUGGY_COUPONS_CODE, encoding="utf-8")
+    importlib.reload(coupon_svc)
+    return {
+        "rule_id": "BANK_OFFER_03",
+        "coupon_code": "HDFC10",
+        "reset_file": "modern_engine/services/coupons.py",
+        "status": "bug_restored",
+    }
+
 
 def _load_demo_cache() -> dict[str, Any]:
     return json.loads(DEMO_CACHE_PATH.read_text(encoding="utf-8"))
@@ -131,14 +176,13 @@ def repair_modern_service(
             pass
 
     if patched_code == current_code:
-        # Clean surgical patch fixing the seeded bug
+        # Clean surgical patch fixing the HDFC10 base amount calculation
         patched_code = current_code.replace(
-            "    # SEEDED INITIAL BUG: HDFC10 is mistakenly calculated on `subtotal` instead of `after_festive`.\n"
-            "    # Live Gemini Auto-Repair will patch this to `after_festive * Decimal(\"0.10\")`.\n"
+            "    # Rule 3: Apply 10% HDFC10 bank discount, capped at ₹1,000\n"
             "    bank = Decimal(\"0.00\")\n"
             "    if \"HDFC10\" in normalized:\n"
             "        bank = min(q2(subtotal * Decimal(\"0.10\")), Decimal(\"1000.00\"))",
-            "    # VERIFIED FIX: HDFC10 applies 10% on `after_festive`, capped at ₹1,000.00\n"
+            "    # Rule 3 (Verified): Apply 10% HDFC10 on `after_festive`, capped at ₹1,000.00\n"
             "    bank = Decimal(\"0.00\")\n"
             "    if \"HDFC10\" in normalized:\n"
             "        bank = min(q2(after_festive * Decimal(\"0.10\")), Decimal(\"1000.00\"))",
