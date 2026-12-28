@@ -162,13 +162,35 @@
   background: var(--scrollbar-thumb-hover);
 }
 
-/* Monaco interactive line-map highlights (Dark + Light compatible) */
+/* Monaco interactive line-map & gcov heatmap gutter highlights (Dark + Light compatible) */
+.vm-gcov-covered {
+  border-left: 3px solid var(--accent) !important;
+  margin-left: 2px;
+  opacity: 0.9;
+}
+
+.vm-gcov-stub {
+  border-left: 3px solid var(--amber) !important;
+  margin-left: 2px;
+  opacity: 0.95;
+}
+
+.vm-gcov-neutral {
+  border-left: 2px solid var(--border-strong) !important;
+  margin-left: 2px;
+  opacity: 0.45;
+}
+
+.vm-secret-line-amber {
+  background-color: var(--amber-soft) !important;
+}
+
 .vm-c-line-highlight-amber {
   background-color: var(--amber-soft) !important;
 }
 
 .vm-c-gutter-highlight-amber {
-  border-left: 2px solid var(--amber) !important;
+  border-left: 3px solid var(--amber) !important;
   margin-left: 2px;
 }
 
@@ -177,7 +199,7 @@
 }
 
 .vm-c-gutter-highlight-emerald {
-  border-left: 2px solid var(--accent) !important;
+  border-left: 3px solid var(--accent) !important;
   margin-left: 2px;
 }
 
@@ -188,4 +210,32 @@
 .vm-py-gutter-active {
   border-left: 2px solid var(--py-active-gutter) !important;
   margin-left: 2px;
+}
+
+@keyframes packetTravel {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+.security-packet {
+  animation: packetTravel 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .security-packet {
+    animation: none;
+    opacity: 0.6;
+  }
 }
