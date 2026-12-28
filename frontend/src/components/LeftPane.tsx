@@ -17,37 +17,37 @@ interface LeftPaneProps {
   onToggleCollapse: () => void;
 }
 
-function getStatusBadge(status: FunctionStatus): {
+function getStatusBadge(status: FunctionStatus | string): {
   label: string;
   pillClasses: string;
 } {
-  switch (status) {
-    case 'Verified':
-      return {
-        label: 'VERIFIED',
-        pillClasses:
-          'text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent-border)]',
-      };
-    case 'Auto-Fixed':
-      return {
-        label: 'AUTO-FIXED',
-        pillClasses:
-          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
-      };
-    case 'Manual Stub Required':
-      return {
-        label: 'STUB',
-        pillClasses:
-          'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
-      };
-    case 'Needs Review':
-    default:
-      return {
-        label: 'REVIEW',
-        pillClasses:
-          'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
-      };
+  const normalized = String(status).toUpperCase();
+  if (normalized === 'VERIFIED') {
+    return {
+      label: 'VERIFIED',
+      pillClasses:
+        'text-[var(--accent)] bg-[var(--accent-soft)] border-[var(--accent-border)]',
+    };
   }
+  if (normalized === 'AUTO-FIXED' || normalized === 'VERIFIED_AFTER_REPAIR') {
+    return {
+      label: 'AUTO-FIXED',
+      pillClasses:
+        'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
+    };
+  }
+  if (normalized === 'MANUAL STUB REQUIRED' || normalized === 'MANUAL_STUB_REQUIRED') {
+    return {
+      label: 'STUB',
+      pillClasses:
+        'text-[var(--amber)] bg-[var(--amber-soft)] border-[var(--amber-border)]',
+    };
+  }
+  return {
+    label: 'REVIEW',
+    pillClasses:
+      'text-[var(--crimson)] bg-[var(--crimson-soft)] border-[var(--crimson-border)]',
+  };
 }
 
 const SECURITY_CONTROLS = [

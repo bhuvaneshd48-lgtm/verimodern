@@ -1,0 +1,234 @@
+{
+  "total_functions": 16,
+  "pass_at_1_count": 10,
+  "pass_at_1_pct": 62.5,
+  "repaired_pass_count": 16,
+  "repaired_pass_pct": 100.0,
+  "bugs_caught_and_fixed": 6,
+  "total_elapsed_ms": 42050,
+  "functions": [
+    {
+      "function": "compute_annual_tax",
+      "naive_status": "MISMATCH",
+      "naive_pass": "48/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 977,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 4,
+        "inputs": {
+          "gross_salary": 100005.0,
+          "regime_code": 1
+        },
+        "c_output": "2501.000000",
+        "python_output": "2500.0"
+      }
+    },
+    {
+      "function": "compute_bucket_checksum",
+      "naive_status": "MISMATCH",
+      "naive_pass": "36/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 1015,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "delta_amount": -7,
+          "num_buckets": 3
+        },
+        "c_output": "-70",
+        "python_output": "-98"
+      }
+    },
+    {
+      "function": "c_trunc_div_pair",
+      "naive_status": "MISMATCH",
+      "naive_pass": "36/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 1044,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "a": -7,
+          "b": 3
+        },
+        "c_output": "-2",
+        "python_output": "-3"
+      }
+    },
+    {
+      "function": "c_signed_mod_pair",
+      "naive_status": "MISMATCH",
+      "naive_pass": "36/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 1001,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "a": -7,
+          "b": 3
+        },
+        "c_output": "-1",
+        "python_output": "2"
+      }
+    },
+    {
+      "function": "c_half_away_round",
+      "naive_status": "MISMATCH",
+      "naive_pass": "47/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 1009,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 0,
+        "inputs": {
+          "x": -2.5
+        },
+        "c_output": "-3.000000",
+        "python_output": "-2.0"
+      }
+    },
+    {
+      "function": "clamp_int",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 972,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "abs_diff",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 935,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "is_leap_year",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 896,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "gcd_euclid",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 989,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "fib_iter",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 824,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "collatz_steps",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 973,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "popcount_u32",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 1104,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "is_power_of_two",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 894,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "int32_wrap_add",
+      "naive_status": "MISMATCH",
+      "naive_pass": "43/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 1,
+      "latency_ms": 978,
+      "bug_caught": true,
+      "counterexample": {
+        "test_index": 30,
+        "inputs": {
+          "a": 2147483640,
+          "b": 2147483640
+        },
+        "c_output": "-16",
+        "python_output": "4294967280"
+      }
+    },
+    {
+      "function": "disc_sign",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 1088,
+      "bug_caught": false,
+      "counterexample": null
+    },
+    {
+      "function": "fold_hash",
+      "naive_status": "VERIFIED",
+      "naive_pass": "50/50",
+      "verimodern_status": "VERIFIED",
+      "verimodern_pass": "50/50",
+      "retries_used": 0,
+      "latency_ms": 934,
+      "bug_caught": false,
+      "counterexample": null
+    }
+  ]
+}

@@ -7,8 +7,29 @@ import os
 import re
 from typing import Any
 
+_GEMINI_ENABLED: bool = os.getenv("GEMINI_ENABLED", "true").strip().lower() not in {
+    "0",
+    "false",
+    "off",
+    "no",
+}
+
+
+def is_gemini_enabled() -> bool:
+    """Return whether live Gemini API calls are currently enabled."""
+    return _GEMINI_ENABLED
+
+
+def set_gemini_enabled(enabled: bool) -> bool:
+    """Enable or disable live Gemini API calls at runtime."""
+    global _GEMINI_ENABLED
+    _GEMINI_ENABLED = bool(enabled)
+    return _GEMINI_ENABLED
+
 
 def _generate(prompt: str) -> str:
+    if not _GEMINI_ENABLED:
+        raise RuntimeError("Gemini API is toggled OFF (token-saver mode)")
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured")
