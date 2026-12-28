@@ -49,25 +49,18 @@ export async function analyzeModule(
 ): Promise<{ module: VerifiedModule; source: 'live' | 'local_demo' }> {
   if (isBackendConfigured()) {
     try {
-      const formData = new FormData();
-      const blob = new Blob([cCode], { type: 'text/plain' });
-      formData.append('file', blob, filename);
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 30000);
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/analyze`, {
-          method: 'POST',
-          body: formData,
-          signal: controller.signal,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as VerifiedModule;
-        return { module: data, source: 'live' };
-      } finally {
-        window.clearTimeout(timer);
-      }
+      const data = await postJson<VerifiedModule>(
+        '/api/analyze',
+        {
+          module_name: filename,
+          c_code: cCode,
+          use_regression_fixture: false,
+        },
+        30000
+      );
+      return { module: data, source: 'live' };
     } catch {
-      // Fall back gracefully to local demo mode
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
   return {
@@ -79,7 +72,8 @@ export async function analyzeModule(
 export async function runCustomInput(
   moduleName: string,
   fn: VerifiedFunction,
-  inputs: Record<string, string>
+  inputs: Record<string, string>,
+  moduleCCode?: string
 ): Promise<CustomRunResult> {
   if (isBackendConfigured()) {
     try {
@@ -89,18 +83,20 @@ export async function runCustomInput(
         typedInputs[k] = Number.isFinite(num) ? num : v;
       }
       const data = await postJson<{
-        c_output: string;
-        python_output: string;
+        c_output: string | null;
+        python_output: string | null;
         match: boolean;
         latency_ms: number;
       }>('/api/custom-run', {
-        module: moduleName,
+        module_name: moduleName,
         function_name: fn.name,
+        c_code: moduleCCode || fn.c_code,
+        python_code: fn.python_code,
         inputs: typedInputs,
       });
       return {
-        c_output: String(data.c_output),
-        python_output: String(data.python_output),
+        c_output: String(data.c_output ?? '—'),
+        python_output: String(data.python_output ?? '—'),
         matched: Boolean(data.match),
         comparison_mode:
           fn.c_code.trim().startsWith('double') ||
@@ -111,7 +107,7 @@ export async function runCustomInput(
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to local demo evaluator
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
   return evaluateCustomRunLocal(fn, inputs);
@@ -119,31 +115,39 @@ export async function runCustomInput(
 
 export async function optimizeFunction(
   moduleName: string,
-  fn: VerifiedFunction
+  fn: VerifiedFunction,
+  moduleCCode?: string
 ): Promise<OptimizeResult> {
   if (isBackendConfigured()) {
     try {
       const data = await postJson<{
-        optimized_code: string | null;
-        optimization_verified: boolean;
-        optimization_notes: string[];
+        optimized_code?: string | null;
+        optimized_python?: string | null;
+        optimization_verified?: boolean;
+        accepted?: boolean;
+        optimization_notes?: string[];
         pass_count?: number;
+        passed?: number;
         total_tests?: number;
+        total?: number;
       }>('/api/optimize', {
-        module: moduleName,
+        module_name: moduleName,
         function_name: fn.name,
+        c_code: moduleCCode || fn.c_code,
         python_code: fn.python_code,
       });
       return {
-        optimized_code: data.optimized_code,
-        optimization_verified: Boolean(data.optimization_verified),
+        optimized_code: data.optimized_code ?? data.optimized_python ?? null,
+        optimization_verified: Boolean(
+          data.optimization_verified ?? data.accepted
+        ),
         optimization_notes: data.optimization_notes ?? [],
-        pass_count: data.pass_count ?? 50,
-        total_tests: data.total_tests ?? 50,
+        pass_count: data.pass_count ?? data.passed ?? 50,
+        total_tests: data.total_tests ?? data.total ?? 50,
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to bundled optimization result
+      // Automatic fallback to Local Demo Mode if backend is unreachable
     }
   }
 
@@ -180,11 +184,12 @@ export async function verifyManifest(
         source: 'live',
       };
     } catch {
-      // Fall back gracefully to canonical JSON comparison
+      // Automatic fallback to canonical JSON comparison if backend is unreachable
     }
   }
 
-  const unchanged = JSON.stringify(manifest) === JSON.stringify(originalManifest);
+  const unchanged =
+    JSON.stringify(manifest) === JSON.stringify(originalManifest);
   return {
     valid: unchanged,
     trusted_key_id: manifest.signature.trusted_key_id,

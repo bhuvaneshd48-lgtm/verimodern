@@ -295,7 +295,8 @@ export function App() {
       const result = await runCustomInput(
         activeModule.module,
         activeFunction,
-        customInputs
+        customInputs,
+        activeModule.c_code
       );
       setIsLocalDemo(result.source === 'local_demo');
       setCustomRunResult(result);
@@ -311,7 +312,8 @@ export function App() {
       await new Promise((r) => window.setTimeout(r, 420));
       const result = await optimizeFunction(
         activeModule.module,
-        activeFunction
+        activeFunction,
+        activeModule.c_code
       );
       setIsLocalDemo(result.source === 'local_demo');
       setOptimizeResult(result);

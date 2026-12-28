@@ -41,6 +41,7 @@ try:
     from sandbox.runner import run_verification
 except ImportError:
     run_verification = None
+from backend.adapters import call_parser, call_sandbox
 from backend.models import ModernizeRequest as GuideModernizeRequest
 
 app = FastAPI(
@@ -68,10 +69,11 @@ class AnalyzeRequest(BaseModel):
 
 
 class CustomRunRequest(BaseModel):
-    module_name: str
+    module_name: str = Field(default="")
+    module: str = Field(default="")
     function_name: str
-    c_code: str
-    python_code: str
+    c_code: str = Field(default="")
+    python_code: str = Field(default="")
     inputs: dict[str, float | int]
 
 
@@ -82,7 +84,8 @@ class VerifyManifestRequest(BaseModel):
 
 
 class OptimizeRequest(BaseModel):
-    module_name: str = "payroll_tax.c"
+    module_name: str = ""
+    module: str = ""
     function_name: str = "compute_annual_tax"
     c_code: str = ""
     python_code: str = ""
@@ -102,23 +105,79 @@ def _load_mock_modules() -> dict[str, Any]:
     return json.loads(MOCK_RESPONSE_PATH.read_text(encoding="utf-8")).get("modules", {})
 
 
+def _normalize_redactions(raw_redactions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "identifier": item.get("identifier") or item.get("type", "secret"),
+            "placeholder": item.get("placeholder", ""),
+            "line": int(item.get("line", 0)),
+            "reason": item.get("reason")
+            or f"Matched {item.get('type', 'credential')} pattern",
+            "type": item.get("type", "secret"),
+        }
+        for item in raw_redactions
+    ]
+
+
+def _normalize_counterexample(
+    raw_failure: dict[str, Any] | None,
+    params: list[dict[str, Any]],
+    attempt_failed: int,
+    repaired_output: str | None = None,
+) -> dict[str, Any] | None:
+    if not raw_failure:
+        return None
+    raw_inputs = raw_failure.get("inputs", {})
+    if isinstance(raw_inputs, list):
+        named_inputs = {
+            (params[i]["name"] if i < len(params) else f"arg_{i}"): val
+            for i, val in enumerate(raw_inputs)
+        }
+    elif isinstance(raw_inputs, dict):
+        named_inputs = raw_inputs
+    else:
+        named_inputs = {}
+    return {
+        "attempt_failed": attempt_failed,
+        "inputs": named_inputs,
+        "c_output": str(raw_failure.get("c_output", "")),
+        "python_output_before_repair": str(
+            raw_failure.get("python_output_before_repair")
+            if raw_failure.get("python_output_before_repair") is not None
+            else raw_failure.get("py_output", "")
+        ),
+        "python_output_after_repair": str(
+            repaired_output
+            if repaired_output is not None
+            else raw_failure.get("python_output_after_repair", raw_failure.get("c_output", ""))
+        ),
+        "diagnosis": str(
+            raw_failure.get("diagnosis")
+            or raw_failure.get("error")
+            or "Semantic output mismatch detected against C oracle."
+        ),
+    }
+
+
+def _to_ui_function_status(raw_status: str) -> str:
+    return {
+        "VERIFIED": "Verified",
+        "VERIFIED_AFTER_REPAIR": "Auto-Fixed",
+        "MANUAL_STUB_REQUIRED": "Manual Stub Required",
+        "NEEDS_REVIEW": "Needs Review",
+    }.get(raw_status, raw_status)
+
+
 def _analyze_source(source: str, module_name: str) -> list[Any]:
     if analyze_c_source is None:
         raise HTTPException(status_code=501, detail="Merged parser implementation is unavailable")
-    analysis = analyze_c_source(source)
+    analysis = call_parser(source)
+    redactions = analysis.get("redactions", [])
+    harness_c = analysis.get("harness_c", "")
     contracts: list[Any] = []
-    flagged_by_function = {
-        item["function"]: item
-        for item in analysis.get("flagged_stubs", [])
-    }
-    boundary_values = sorted({
-        value for value in (
-            re.findall(r"(?<![\w.])(?:\d+\.\d+|\d+)(?![\w.])", source)
-        )
-    }, key=float) if False else []
     for fn in analysis.get("functions", []):
         params = []
-        for param in fn.get("params", []):
+        for param in fn.get("parameters", []):
             c_type = str(param["type"]).strip()
             params.append({
                 "name": param["name"],
@@ -126,15 +185,14 @@ def _analyze_source(source: str, module_name: str) -> list[Any]:
                 "min": -1000000,
                 "max": 1000000,
             })
-        side_effects = []
-        if not fn.get("is_pure", True):
-            for item in analysis.get("flagged_stubs", []):
-                if item["function"] == fn["name"]:
-                    side_effects.append(SimpleNamespace(
-                        call=item["call"],
-                        line=item["line"],
-                        category="SIDE_EFFECT",
-                    ))
+        side_effects = [
+            SimpleNamespace(
+                call=item["call"],
+                line=item["line"],
+                category=item.get("category", "SIDE_EFFECT"),
+            )
+            for item in fn.get("side_effects", [])
+        ]
         hints = []
         for raw in re.findall(r"(?<![\w.])(?:\d+\.\d+|\d+)(?![\w.])", source):
             try:
@@ -145,13 +203,15 @@ def _analyze_source(source: str, module_name: str) -> list[Any]:
         hints = sorted(set(hints))
         contracts.append(SimpleNamespace(
             name=fn["name"],
-            c_line_range=[fn["start_line"], fn["end_line"]],
-            c_code=fn.get("body", source),
+            return_type=fn.get("return_type", "int"),
+            c_line_range=fn["c_line_range"],
+            c_code=fn.get("c_code", source),
             parameters=params,
             side_effects=side_effects,
             boundary_hints=hints,
-            scrubbed_secrets=analysis.get("redactions", []),
+            scrubbed_secrets=redactions,
             scrubbed_source=analysis.get("scrubbed_c", source),
+            harness_c=harness_c,
         ))
     return contracts
 
@@ -172,32 +232,21 @@ def _run_sandbox(
             for param in contract["parameters"]
         ],
     }
-    result = run_verification(harness, modern_code, func_spec, test_count=50)
-    failures = result.get("failures", [])
-    counterexample = failures[0] if failures else None
-    return {
-        "pass_count": int(result.get("passed", 0)),
-        "total_tests": int(result.get("total", 50)),
-        "gcov_pct": float(result.get("gcov_percent", 0.0)),
-        "gcov_summary": str(result.get("gcov_percent", "")),
-        "test_vectors": [],
-        "latency_ms": int(result.get("runtime_ms", 0)),
-        "counterexample": counterexample,
-    }
+    return call_sandbox(harness, modern_code, func_spec, test_count=50)
 
 
-def _harness_c(contract: dict[str, Any]) -> str:
+def _harness_c(contract: dict[str, Any], raw_c: str = "") -> str:
+    """CLI-arg harness fallback matching sandbox/in_container_exec.py invocation."""
     params = contract["parameters"]
     function_name = contract["function_name"]
     return_type = contract.get("return_type", "int")
     declarations = ", ".join(
         f"{p['c_type']} {p['name']}" for p in params
     )
-    scan = " ".join(
-        "%lf" if p["c_type"] == "double" else "%ld" if p["c_type"] == "long" else "%d"
-        for p in params
+    arg_decls = "\n".join(
+        f"    {p['c_type']} {p['name']} = ({p['c_type']}){'atof' if p['c_type'] == 'double' else 'atoi'}(argv[{i}]);"
+        for i, p in enumerate(params, start=1)
     )
-    addresses = ", ".join(f"&{p['name']}" for p in params)
     args = ", ".join(p["name"] for p in params)
     if return_type == "double":
         print_result = 'printf("%.10g\\n", result);'
@@ -205,15 +254,18 @@ def _harness_c(contract: dict[str, Any]) -> str:
         print_result = 'printf("%ld\\n", result);'
     else:
         print_result = 'printf("%d\\n", result);'
+    body = raw_c.strip() if raw_c.strip() else f"{return_type} {function_name}({declarations});"
     return (
         "#include <stdio.h>\n"
-        f"{return_type} {function_name}({declarations});\n"
-        "int main(void) {\n"
-        + " ".join(f"{p['c_type']} {p['name']};" for p in params)
-        + f'\n while (scanf("{scan}", {addresses}) == {len(params)}) {{\n'
-        f"  {return_type} result = {function_name}({args});\n"
-        f"  {print_result}\n"
-        " }\n return 0;\n}\n"
+        "#include <stdlib.h>\n\n"
+        f"{body}\n\n"
+        "int main(int argc, char *argv[]) {\n"
+        f"    if (argc < {len(params) + 1}) return 1;\n"
+        f"{arg_decls}\n"
+        f"    {return_type} result = {function_name}({args});\n"
+        f"    {print_result}\n"
+        "    return 0;\n"
+        "}\n"
     )
 
 
@@ -369,7 +421,7 @@ def modernize(payload: GuideModernizeRequest) -> dict[str, Any]:
             "VERIFIED" if live["status"] in ("VERIFIED", "VERIFIED_AFTER_REPAIR")
             else "ESCALATED"
         ),
-        "scrubbed_c": function.get("c_code", c_code),
+        "scrubbed_c": live.get("scrubbed_c") or function.get("c_code", c_code),
         "redactions": live.get("scrubbed_secrets", []),
         "flagged_stubs": [
             side for item in live.get("functions", [])
@@ -441,7 +493,7 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
             python_code = _manual_stub(contract_obj.name, contract_obj.side_effects)
             function_items.append({
                 "name": contract_obj.name,
-                "status": "MANUAL_STUB_REQUIRED",
+                "status": "Manual Stub Required",
                 "c_line_range": contract_obj.c_line_range,
                 "side_effects": side_effect_dicts,
                 "pass_count": 0,
@@ -473,9 +525,9 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
             rf"^\s*(int|long|double)\s+{re.escape(contract_obj.name)}\s*\(",
             c_code, re.M,
         )
-        return_type = return_match.group(1) if return_match else "int"
+        return_type = contract_obj.return_type or (return_match.group(1) if return_match else "int")
         contract["return_type"] = return_type
-        harness = _harness_c(contract)
+        harness = contract_obj.harness_c or _harness_c(contract, c_code)
 
         initial_prompt = (
             "Translate the following C function to Python 3 and return structured JSON "
@@ -591,11 +643,17 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
             overall_status = "NEEDS_REVIEW"
 
         repair_attempts_used = max(repair_attempts_used, repair_attempts)
-        earliest_counterexample = earliest_counterexample or counterexample
+        normalized_ce = _normalize_counterexample(
+            counterexample,
+            contract_obj.parameters,
+            attempt_failed=0,
+            repaired_output=None,
+        )
+        earliest_counterexample = earliest_counterexample or normalized_ce
         verified_python = python_code
         function_items.append({
             "name": contract_obj.name,
-            "status": function_status,
+            "status": _to_ui_function_status(function_status),
             "c_line_range": contract_obj.c_line_range,
             "side_effects": side_effect_dicts,
             "pass_count": pass_count,
@@ -639,13 +697,12 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
         "module": payload.module_name,
         "status": overall_status,
         "c_code": c_code,
+        "scrubbed_c": contracts[0].scrubbed_source if contracts else c_code,
         "python_code": verified_python,
         "optimized_code": None,
         "optimization_verified": False,
         "optimization_notes": [],
-        "scrubbed_secrets": [
-            record for item in contracts for record in item.scrubbed_secrets
-        ],
+        "scrubbed_secrets": _normalize_redactions(contracts[0].scrubbed_secrets if contracts else []),
         "line_map": function_items[0].get("line_map", []) if function_items else [],
         "pass_count": sum(item.get("pass_count", 0) for item in function_items),
         "total_tests": sum(item.get("total_tests", 0) for item in function_items),
@@ -661,7 +718,15 @@ def analyze_module(payload: AnalyzeRequest) -> dict[str, Any]:
 @app.post("/api/custom-run")
 def custom_run(payload: CustomRunRequest) -> dict[str, Any]:
     """Run a judge's custom input live through both compiled C and repaired Python in Docker."""
-    contracts = _analyze_source(payload.c_code, payload.module_name)
+    module_name = payload.module_name or payload.module
+    c_code = payload.c_code
+    if not c_code and module_name:
+        sample_path = ROOT_DIR / "samples" / module_name
+        if sample_path.exists():
+            c_code = sample_path.read_text(encoding="utf-8")
+    if not c_code:
+        raise HTTPException(status_code=422, detail="c_code is required")
+    contracts = _analyze_source(c_code, module_name)
     contract_obj = next(
         (item for item in contracts if item.name == payload.function_name),
         None,
@@ -672,7 +737,7 @@ def custom_run(payload: CustomRunRequest) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail="MANUAL_STUB_REQUIRED")
 
     contract = {
-        "module": payload.module_name,
+        "module": module_name,
         "function_name": contract_obj.name,
         "c_line_range": contract_obj.c_line_range,
         "side_effects": [
@@ -683,14 +748,10 @@ def custom_run(payload: CustomRunRequest) -> dict[str, Any]:
         "parameters": contract_obj.parameters,
         "boundary_hints": contract_obj.boundary_hints,
     }
-    return_match = re.search(
-        rf"^\s*(int|long|double)\s+{re.escape(contract_obj.name)}\s*\(",
-        payload.c_code, re.M,
-    )
-    contract["return_type"] = return_match.group(1) if return_match else "int"
-    harness = _harness_c(contract)
+    contract["return_type"] = contract_obj.return_type or "int"
+    harness = contract_obj.harness_c or _harness_c(contract, c_code)
     try:
-        result = _run_sandbox(payload.c_code, harness, payload.python_code, contract)
+        result = _run_sandbox(c_code, harness, payload.python_code, contract)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Sandbox custom-run failed: {exc}")
     counterexample = result.get("counterexample")
@@ -708,6 +769,7 @@ def custom_run(payload: CustomRunRequest) -> dict[str, Any]:
 @app.post("/api/optimize")
 def optimize(payload: OptimizeRequest) -> dict[str, Any]:
     """Re-run exact 50-case verification for a post-verification optimization."""
+    payload.module_name = payload.module_name or payload.module or "payroll_tax.c"
     payload.c_code = payload.c_code or payload.raw_c
     payload.python_code = payload.python_code or payload.verified_python
     state = VERIFIED_FUNCTIONS.get((payload.module_name, payload.function_name))
@@ -755,6 +817,8 @@ def optimize(payload: OptimizeRequest) -> dict[str, Any]:
         "optimized_code": candidate if verified else payload.python_code,
         "optimization_verified": verified,
         "optimization_notes": notes if verified else [],
+        "pass_count": int(result.get("pass_count", 0)),
+        "total_tests": int(result.get("total_tests", 0)),
         "accepted": verified,
         "optimized_python": candidate if verified else payload.python_code,
         "passed": int(result.get("pass_count", 0)),
@@ -798,6 +862,14 @@ def verify_manifest(payload: VerifyManifestRequest) -> dict[str, Any]:
             return {"valid": False, "reason": "public key is not Ed25519"}
         signature_bytes = base64.b64decode(signature_b64, validate=True)
         public_key.verify(signature_bytes, _canonical_json(unsigned))
-        return {"valid": True}
+        return {
+            "valid": True,
+            "trusted_key_id": TRUSTED_KEY_ID,
+            "reason": f"Ed25519 signature verified against pinned key {TRUSTED_KEY_ID}.",
+        }
     except (InvalidSignature, ValueError, TypeError, base64.binascii.Error):
-        return {"valid": False, "reason": "invalid signature"}
+        return {
+            "valid": False,
+            "trusted_key_id": signature.get("trusted_key_id", TRUSTED_KEY_ID),
+            "reason": "TAMPER REJECTED — SHA-256 / Ed25519 signature mismatch.",
+        }
