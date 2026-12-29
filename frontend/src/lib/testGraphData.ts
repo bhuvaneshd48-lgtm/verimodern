@@ -5,7 +5,7 @@ import type {
   VerifiedModule,
 } from '../types/verimodern';
 
-export const GRAPH_TOTAL_NODES = 220;
+export const GRAPH_TOTAL_NODES = 1000;
 
 export interface VerificationAttempt {
   attemptNumber: number;
@@ -137,25 +137,25 @@ export function getAttemptsForModule(
       {
         attemptNumber: 1,
         label: 'Attempt 1',
-        shortLabel: 'Attempt 1: 182/220 ✕',
-        passed: 182,
-        total: 220,
-        failed: 38,
+        shortLabel: 'Attempt 1: 827/1000 ✕',
+        passed: 827,
+        total: 1000,
+        failed: 173,
         status: 'failed',
         summary:
-          "38 rounding failures caught: Python round(2500.5) banker's rounding (2500.0) disagreed with C floor(x + 0.5) (2501.0).",
+          "173 rounding failures caught: Python round(2500.5) banker's rounding (2500.0) disagreed with C floor(x + 0.5) (2501.0).",
         pyMode: 'pass1',
       },
       {
         attemptNumber: 2,
         label: 'Attempt 2 (Auto-Repaired)',
-        shortLabel: 'Attempt 2: 220/220 ✓',
-        passed: 220,
-        total: 220,
+        shortLabel: 'Attempt 2: 1000/1000 ✓',
+        passed: 1000,
+        total: 1000,
         failed: 0,
         status: 'repaired',
         summary:
-          'Auto-repaired using math.floor((raw_tax + surcharge) + 0.5) — all 220 differential checks match the compiled C binary.',
+          'Auto-repaired using math.floor((raw_tax + surcharge) + 0.5) — all 1,000 differential checks match the compiled C binary.',
         pyMode: 'repaired',
       },
     ];
@@ -166,37 +166,37 @@ export function getAttemptsForModule(
       {
         attemptNumber: 1,
         label: 'Attempt 1',
-        shortLabel: 'Attempt 1: 158/220 ✕',
-        passed: 158,
-        total: 220,
-        failed: 62,
+        shortLabel: 'Attempt 1: 718/1000 ✕',
+        passed: 718,
+        total: 1000,
+        failed: 282,
         status: 'failed',
         summary:
-          '62 negative division & modulo failures caught: Python // floors toward -∞ and % returns positive remainders.',
+          '282 negative division & modulo failures caught: Python // floors toward -∞ and % returns positive remainders.',
         pyMode: 'pass1',
       },
       {
         attemptNumber: 2,
         label: 'Attempt 2 (Surgical Patch)',
-        shortLabel: 'Attempt 2: 204/220 ✕',
-        passed: 204,
-        total: 220,
-        failed: 16,
+        shortLabel: 'Attempt 2: 927/1000 ✕',
+        passed: 927,
+        total: 1000,
+        failed: 73,
         status: 'failed',
         summary:
-          'Patched truncating division int(a / b), leaving 16 edge-case negative remainder mismatches requiring a fresh rewrite.',
+          'Patched truncating division int(a / b), leaving 73 edge-case negative remainder mismatches requiring a fresh rewrite.',
         pyMode: 'diff',
       },
       {
         attemptNumber: 3,
         label: 'Attempt 3 (Fresh Rewrite)',
-        shortLabel: 'Attempt 3: 220/220 ✓',
-        passed: 220,
-        total: 220,
+        shortLabel: 'Attempt 3: 1000/1000 ✓',
+        passed: 1000,
+        total: 1000,
         failed: 0,
         status: 'repaired',
         summary:
-          'Fresh-slate rewrite switched to math.fmod(delta_amount, num_buckets) — all 220 checks match C identically.',
+          'Fresh-slate rewrite switched to math.fmod(delta_amount, num_buckets) — all 1,000 checks match C identically.',
         pyMode: 'repaired',
       },
     ];
@@ -207,13 +207,13 @@ export function getAttemptsForModule(
       {
         attemptNumber: 1,
         label: 'Attempt 1 (Logic Passed)',
-        shortLabel: 'Attempt 1: 220/220 ⚠',
-        passed: 220,
-        total: 220,
+        shortLabel: 'Attempt 1: 1000/1000 ⚠',
+        passed: 1000,
+        total: 1000,
         failed: 0,
         status: 'stub_paused',
         summary:
-          '220/220 pure logic passed — 2 fopen() calls paused as MANUAL STUB REQUIRED by the AST Safety Gate.',
+          '1,000/1,000 pure logic passed — 2 fopen() calls paused as MANUAL STUB REQUIRED by the AST Safety Gate.',
         pyMode: 'repaired',
       },
     ];
@@ -354,22 +354,21 @@ export function buildTestGraphNodes(
       let isStubNode = false;
 
       if (mod.module === 'payroll_tax.c') {
-        // EXACTLY 38 failures in Attempt 1, focused in Cluster 2 (Rounding & Precision)
-        if (cIdx === 2 && i < 38) {
+        // EXACTLY 173 failures in Attempt 1 (Cluster 2: Rounding & Precision)
+        if (cIdx === 2 && i < 173) {
           failsUpToAttempt = 1;
           isPrimaryCounterexample = i === 0;
         }
       } else if (mod.module === 'ledger_modulo.c') {
-        // EXACTLY 62 failures in Attempt 1 (44 in Negative Inputs + 18 in Rounding/Remainder),
-        // with EXACTLY 16 still failing in Attempt 2 (first 16 in Negative Inputs)
+        // EXACTLY 282 failures in Attempt 1 (200 in Negative Inputs + 82 in Rounding/Remainder),
+        // with EXACTLY 73 still failing in Attempt 2
         if (cIdx === 1) {
-          failsUpToAttempt = i < 16 ? 2 : 1;
+          failsUpToAttempt = i < 73 ? 2 : 1;
           isPrimaryCounterexample = i === 0;
-        } else if (cIdx === 2 && i < 18) {
+        } else if (cIdx === 2 && i < 82) {
           failsUpToAttempt = 1;
         }
       } else if (mod.module === 'legacy_io_audit.c') {
-        // 220 pure logic pass; mark 2 fopen() call nodes amber for clarity
         if (cIdx === 0 && i < 2) {
           isStubNode = true;
         }
@@ -550,17 +549,17 @@ export function getGcovLineAnnotations(
     const hitCount =
       trimmed.startsWith('return floor') ||
       trimmed.startsWith('return checksum')
-        ? 220
+        ? 1000
         : trimmed.includes('surcharge')
-          ? 34
+          ? 162
           : trimmed.includes('99999.99')
-            ? 12
-            : 44 + ((lineNum * 17) % 160);
+            ? 58
+            : 180 + ((lineNum * 37) % 720);
 
     return {
       line: lineNum,
       kind: 'covered',
-      message: `Covered • Hit by ${Math.min(220, hitCount)}/220 test vectors`,
+      message: `Covered • Hit by ${Math.min(1000, hitCount)}/1,000 test vectors`,
     };
   });
 }

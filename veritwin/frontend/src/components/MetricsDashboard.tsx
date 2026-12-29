@@ -32,6 +32,7 @@ interface MetricsDashboardProps {
   loadTest: LoadTestResult | null;
   isLoadTesting: boolean;
   onRunLoadTest: () => Promise<void>;
+  onInspectMismatch?: () => void;
   plugins: PluginConfig;
   onTogglePlugin: (key: keyof PluginConfig) => Promise<void>;
   deltas: ParityDiffResult[];
@@ -65,11 +66,13 @@ export const MetricsDashboard: React.FC<MetricsDashboardProps> = ({
   loadTest,
   isLoadTesting,
   onRunLoadTest,
+  onInspectMismatch,
   plugins,
   onTogglePlugin,
   deltas,
   onApproveDelta,
 }) => {
+  void onInspectMismatch;
   const leg = metrics?.static.legacy;
   const mod = metrics?.static.modern;
 

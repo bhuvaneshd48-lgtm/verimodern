@@ -61,7 +61,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     () => [
       {
         id: 'run-verify',
-        label: 'Run 200+ Verification',
+        label: 'Run 1,000-Case Verification',
         group: 'Actions',
         hint: 'Live wave',
         icon: Play,
@@ -69,7 +69,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'graph',
-        label: 'Switch to 200+ Test Graph',
+        label: 'Switch to 1,000 Test Graph',
         group: 'Navigation',
         hint: 'Canvas',
         icon: Network,

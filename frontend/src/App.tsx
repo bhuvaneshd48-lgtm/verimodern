@@ -531,7 +531,7 @@ export function App() {
     icon: React.ElementType;
   }[] = [
     { id: 'split', label: 'Split Code', icon: Code2 },
-    { id: 'graph', label: '200+ Test Graph', icon: Network },
+    { id: 'graph', label: '1,000 Test Graph', icon: Network },
     { id: 'security', label: 'Security Flow', icon: ShieldCheck },
   ];
 

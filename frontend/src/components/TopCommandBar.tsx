@@ -158,6 +158,14 @@ export const TopCommandBar: React.FC<TopCommandBarProps> = ({
             );
           })}
         </div>
+
+        <a
+          href="http://localhost:5173"
+          className="h-[26px] px-2.5 rounded-[4px] border border-[var(--border)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 transition-colors duration-150 whitespace-nowrap"
+          title="Return to VeriTwin Portal (localhost:5173)"
+        >
+          <span>VeriTwin ↗</span>
+        </a>
       </div>
 
       {/* Center: Upload .c + Examples Dropdown (Workspace only) */}
