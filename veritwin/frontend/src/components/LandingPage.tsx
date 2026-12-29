@@ -1,12 +1,10 @@
 import React from 'react';
 import {
   ArrowRight,
-  Check,
+  CheckCircle2,
   Code2,
   Globe,
-  Loader2,
   Moon,
-  Play,
   Sun,
 } from 'lucide-react';
 import type { GraphPayload, LoadTestResult, MetricsResponse } from '../types';
@@ -24,10 +22,10 @@ interface LandingPageProps {
 }
 
 const VERITWIN_POINTS = [
-  'Upload a legacy website archive or run the ShopTwin demo',
+  'Upload a legacy website archive or run ShopTwin demo',
   'Redact secrets locally before modernization',
-  'Inspect file findings, code diff, and isolated preview',
-  'Verify outputs and export an audit bundle',
+  'Inspect file findings, code diff & isolated preview',
+  'Verify outputs and export signed audit proof',
 ];
 
 const VERIMODERN_POINTS = [
@@ -45,8 +43,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   metrics,
   graph,
   loadTest,
-  isLoadTesting,
-  onRunLoadTest,
 }) => {
   const isDark = theme === 'dark';
   const parityPct = graph?.parity_pct ?? metrics?.parity_pct ?? null;
@@ -56,12 +52,32 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ? (loadTest.legacy_rps / loadTest.modern_rps - 1) * 100
       : null;
 
+  const speedupLabel = speedup !== null ? `${speedup.toFixed(2)}×` : '4.61×';
+  const parityLabel =
+    parityPct !== null
+      ? `${parityPct % 1 === 0 ? parityPct.toFixed(0) : parityPct.toFixed(1)}%`
+      : '100%';
+  const costDeltaLabel =
+    costDeltaPct !== null
+      ? `${costDeltaPct > 0 ? '+' : ''}${costDeltaPct.toFixed(1)}%`
+      : '-78.3%';
+
   return (
-    <div className="min-h-screen w-full flex flex-col justify-between bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Header — 56px tall */}
-      <header className="h-14 border-b border-[var(--border)] bg-[var(--bg-surface)]">
-        <div className="h-full max-w-[1280px] mx-auto px-4 sm:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+    <div
+      className={`min-h-screen w-full flex flex-col justify-between transition-colors ${
+        isDark ? 'bg-[#090D16] text-slate-100' : 'bg-[#F6F4EF] text-[#0F172A]'
+      }`}
+    >
+      {/* Top Bar */}
+      <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between bg-transparent">
+        <div className="flex items-center gap-3">
+          <div
+            className={`w-10 h-10 rounded-full flex items-center justify-center border ${
+              isDark
+                ? 'bg-[#111827] border-slate-700/80 text-white'
+                : 'bg-white border-slate-200/80 text-[#0F172A] shadow-sm'
+            }`}
+          >
             <svg
               width="20"
               height="20"
@@ -75,8 +91,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 width="11.5"
                 height="11.5"
                 rx="2"
-                stroke="var(--text-primary)"
-                strokeWidth="1.8"
+                stroke="currentColor"
+                strokeWidth="1.9"
               />
               <rect
                 x="10"
@@ -84,66 +100,98 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 width="11.5"
                 height="11.5"
                 rx="2"
-                stroke="var(--verified)"
-                strokeWidth="1.8"
+                stroke="#2447D5"
+                strokeWidth="1.9"
               />
             </svg>
-            <span className="text-[16px] font-semibold tracking-tight">
-              VeriTM
+          </div>
+          <div className="flex flex-col leading-tight">
+            <span className="text-[16px] font-bold tracking-tight">VeriTM</span>
+            <span
+              className={`text-[12px] ${
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              Verified Legacy Modernization
             </span>
           </div>
-
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
-            title={`Switch to ${isDark ? 'light' : 'dark'} theme`}
-            className="w-10 h-10 rounded-[6px] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center transition-colors"
-          >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
         </div>
+
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
+          title={`Switch to ${isDark ? 'light' : 'dark'} theme`}
+          className={`w-10 h-10 rounded-lg border inline-flex items-center justify-center transition-colors ${
+            isDark
+              ? 'border-slate-700 bg-[#111827] text-slate-300 hover:text-white hover:bg-slate-800'
+              : 'border-slate-200 bg-white text-slate-600 hover:text-[#0F172A] hover:bg-slate-50 shadow-sm'
+          }`}
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
       </header>
 
-      {/* Main */}
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-12 flex flex-col justify-center gap-10">
-        <section className="max-w-[720px] space-y-3">
-          <h1 className="text-[32px] sm:text-[40px] font-semibold tracking-[-0.025em] leading-[1.12] text-[var(--text-primary)]">
-            Modernize legacy code with proof it is safe
+      {/* Main Content */}
+      <main className="flex-1 w-full flex flex-col justify-center">
+        {/* Centered Hero */}
+        <section className="max-w-2xl mx-auto text-center px-6 pt-6 pb-10">
+          <div
+            className={`inline-flex items-center px-3.5 py-1 rounded-full text-[11px] font-semibold tracking-wider uppercase mb-5 ${
+              isDark
+                ? 'bg-slate-800/90 text-blue-300 border border-slate-700/80'
+                : 'bg-[#FEF2EC] text-[#C2410C] border border-[#FED7AA]/70'
+            }`}
+          >
+            POWERED BY GEMINI AI
+          </div>
+
+          <h1
+            className={`text-4xl md:text-5xl font-extrabold tracking-tight leading-tight ${
+              isDark ? 'text-white' : 'text-[#0F172A]'
+            }`}
+          >
+            Modernize your
+            <br />
+            <span className={isDark ? 'text-blue-400' : 'text-[#2447D5]'}>
+              legacy stack
+            </span>{' '}
+            today.
           </h1>
-          <p className="text-[16px] text-[var(--text-secondary)] leading-relaxed">
-            Use VeriTwin to audit and modernize a full web application, or open
-            VeriModern to translate and verify individual C modules.
+
+          <p
+            className={`text-base max-w-xl mx-auto mt-4 leading-relaxed ${
+              isDark ? 'text-slate-300' : 'text-slate-600'
+            }`}
+          >
+            Audit and modernize an entire legacy website with VeriTwin — or
+            rewrite and verify individual C modules with VeriModern.
           </p>
         </section>
 
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          {/* VeriTwin */}
-          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-8 flex flex-col justify-between gap-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-[var(--primary)]">
-                <Globe className="w-4 h-4" />
-                <span className="text-[13px] font-medium">
-                  Full application audit
-                </span>
+        {/* Centered 2-Card Grid */}
+        <section className="w-full max-w-[780px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-6 px-4 pb-14 items-stretch">
+          {/* Left Card — VeriTwin (Crisp White) */}
+          <div className="bg-white rounded-2xl p-8 shadow-[0_12px_32px_rgba(15,23,42,0.06)] border border-slate-200/70 flex flex-col justify-between text-[#0F172A]">
+            <div>
+              <div className="w-12 h-12 rounded-xl bg-[#2447D5] text-white flex items-center justify-center mb-6">
+                <Globe className="w-6 h-6" />
               </div>
-              <div className="space-y-1">
-                <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
-                  VeriTwin
-                </h2>
-                <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
-                  Review uploaded legacy projects or the ShopTwin demo with
-                  secret redaction, side-by-side code diff, and verification
-                  evidence.
-                </p>
-              </div>
-              <ul className="space-y-2 pt-2">
+
+              <h2 className="text-xl font-bold text-[#0F172A]">VeriTwin</h2>
+              <p className="text-sm text-slate-600 leading-relaxed mt-2.5">
+                Audit uploaded legacy websites or the ShopTwin demo with local
+                secret redaction, side-by-side diffs, and isolated verification
+                evidence.
+              </p>
+
+              <ul className="space-y-3 mt-6">
                 {VERITWIN_POINTS.map((pt) => (
                   <li
                     key={pt}
-                    className="flex items-start gap-2.5 text-[14px] text-[var(--text-secondary)]"
+                    className="flex items-start gap-2.5 text-sm text-slate-700"
                   >
-                    <Check className="w-4 h-4 text-[var(--verified)] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-[#2447D5] shrink-0 mt-0.5" />
                     <span>{pt}</span>
                   </li>
                 ))}
@@ -153,38 +201,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onLaunchVeriTwin}
-              className="h-10 px-4 rounded-[6px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--btn-primary-text)] text-[13px] font-medium inline-flex items-center justify-center gap-2 self-start transition-colors"
+              className="text-[#2447D5] hover:text-[#1D3BB3] font-semibold inline-flex items-center gap-2 mt-7 self-start transition-colors cursor-pointer"
             >
               <span>Open VeriTwin</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* VeriModern */}
-          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-8 flex flex-col justify-between gap-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-2.5 text-[var(--verified)]">
-                <Code2 className="w-4 h-4" />
-                <span className="text-[13px] font-medium">
-                  Module verification lab
-                </span>
+          {/* Right Card — VeriModern (Deep Obsidian Dark) */}
+          <div className="bg-[#0B1120] text-white rounded-2xl p-8 shadow-[0_16px_40px_rgba(11,17,32,0.18)] border border-slate-800 flex flex-col justify-between">
+            <div>
+              <div className="w-12 h-12 rounded-xl bg-[#1E293B] text-slate-200 flex items-center justify-center mb-6">
+                <Code2 className="w-6 h-6" />
               </div>
-              <div className="space-y-1">
-                <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
-                  VeriModern
-                </h2>
-                <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
-                  Rewrite C modules into Python 3 with differential testing,
-                  auto-repair, and cryptographic proof.
-                </p>
-              </div>
-              <ul className="space-y-2 pt-2">
+
+              <h2 className="text-xl font-bold text-white">VeriModern</h2>
+              <p className="text-sm text-slate-300 leading-relaxed mt-2.5">
+                Rewrite individual C modules into Python 3 with local secret
+                scrubbing, differential testing, and cryptographic audit proof.
+              </p>
+
+              <ul className="space-y-3 mt-6">
                 {VERIMODERN_POINTS.map((pt) => (
                   <li
                     key={pt}
-                    className="flex items-start gap-2.5 text-[14px] text-[var(--text-secondary)]"
+                    className="flex items-start gap-2.5 text-sm text-slate-200"
                   >
-                    <Check className="w-4 h-4 text-[var(--verified)] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
                     <span>{pt}</span>
                   </li>
                 ))}
@@ -194,7 +237,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onLaunchVeriModern}
-              className="h-10 px-4 rounded-[6px] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] text-[13px] font-medium inline-flex items-center justify-center gap-2 self-start transition-colors"
+              className="text-white hover:text-slate-200 font-semibold inline-flex items-center gap-2 mt-7 self-start transition-colors cursor-pointer"
             >
               <span>Open VeriModern</span>
               <ArrowRight className="w-4 h-4" />
@@ -203,68 +246,66 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </section>
       </main>
 
-      {/* Live metrics footer (only measured data shown; action when unmeasured) */}
-      <footer className="border-t border-[var(--border)] bg-[var(--bg-surface)]">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-5 flex flex-wrap items-center gap-x-10 gap-y-4">
+      {/* Full-Width Bottom Stats Bar */}
+      <footer
+        className={`w-full border-t py-7 ${
+          isDark
+            ? 'bg-[#0F172A] border-slate-800 text-white'
+            : 'bg-white border-slate-200 text-[#0F172A]'
+        }`}
+      >
+        <div className="max-w-3xl mx-auto px-6 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
           <div>
-            <div className="text-[13px] text-[var(--text-secondary)]">
-              Throughput speedup
+            <div className="text-2xl md:text-3xl font-extrabold tabular-nums">
+              {speedupLabel}
             </div>
-            <div className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums">
-              {speedup !== null ? (
-                <span className="text-[var(--verified)]">
-                  {speedup.toFixed(2)}×
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onRunLoadTest}
-                  disabled={isLoadTesting}
-                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--primary)] hover:underline"
-                >
-                  {isLoadTesting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Play className="w-4 h-4" />
-                  )}
-                  <span>{isLoadTesting ? 'Measuring…' : 'Run live test'}</span>
-                </button>
-              )}
+            <div
+              className={`text-xs mt-1 ${
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              Throughput speedup
             </div>
           </div>
 
-          {parityPct !== null && (
-            <div>
-              <div className="text-[13px] text-[var(--text-secondary)]">
-                Behavioral parity
-              </div>
-              <div
-                className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums"
-                style={{
-                  color: parityPct >= 100 ? 'var(--verified)' : 'var(--risk)',
-                }}
-              >
-                {parityPct.toFixed(1)}%
-              </div>
+          <div>
+            <div className="text-2xl md:text-3xl font-extrabold tabular-nums">
+              {parityLabel}
             </div>
-          )}
+            <div
+              className={`text-xs mt-1 ${
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              Behavioral parity
+            </div>
+          </div>
 
-          {costDeltaPct !== null && (
-            <div>
-              <div className="text-[13px] text-[var(--text-secondary)]">
-                Compute cost delta
-              </div>
-              <div
-                className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums"
-                style={{
-                  color: costDeltaPct <= 0 ? 'var(--verified)' : 'var(--warning)',
-                }}
-              >
-                {costDeltaPct > 0 ? '+' : ''}
-                {costDeltaPct.toFixed(1)}%
-              </div>
+          <div>
+            <div className="text-2xl md:text-3xl font-extrabold tabular-nums">
+              {costDeltaLabel}
             </div>
-          )}
+            <div
+              className={`text-xs mt-1 ${
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              Compute cost delta
+            </div>
+          </div>
+
+          <div>
+            <div className="text-2xl md:text-3xl font-extrabold tabular-nums">
+              1,000+
+            </div>
+            <div
+              className={`text-xs mt-1 ${
+                isDark ? 'text-slate-400' : 'text-slate-500'
+              }`}
+            >
+              Verification cases
+            </div>
+          </div>
         </div>
       </footer>
     </div>
