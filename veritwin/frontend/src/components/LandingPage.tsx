@@ -2,12 +2,12 @@ import React from 'react';
 import {
   ArrowRight,
   Check,
-  Globe,
   Code2,
-  Sun,
+  Globe,
+  Loader2,
   Moon,
   Play,
-  Loader2,
+  Sun,
 } from 'lucide-react';
 import type { GraphPayload, LoadTestResult, MetricsResponse } from '../types';
 
@@ -23,18 +23,18 @@ interface LandingPageProps {
   onRunLoadTest: () => void;
 }
 
-const VERITWIN_BULLETS = [
-  'Connect or upload a legacy website (+ ShopTwin live demo)',
-  'Side-by-side Old vs. Modern website execution',
-  'Live speed, accuracy & compute cost proof',
-  'Interactive Copilot + Dev Mode engine view',
+const VERITWIN_POINTS = [
+  'Upload a legacy website archive or run the ShopTwin demo',
+  'Redact secrets locally before modernization',
+  'Inspect file findings, code diff, and isolated preview',
+  'Verify outputs and export an audit bundle',
 ];
 
-const VERIMODERN_BULLETS = [
-  'Local AST Secret Scrubber (0 secrets sent to AI)',
-  '1,000-case live differential verification & cluster graph',
-  'Old vs. New code diff + Gemini retry attempts',
-  'Tamper-evident Ed25519 / SHA-256 signed certificate',
+const VERIMODERN_POINTS = [
+  'Modernize individual C modules into Python 3',
+  'Local AST secret scrubbing before cloud translation',
+  'Differential verification across 1,000 test cases',
+  'SHA-256 and Ed25519 integrity verification',
 ];
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -57,170 +57,94 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       : null;
 
   return (
-    <div
-      className="min-h-screen w-full flex flex-col justify-between transition-colors duration-200"
-      style={{
-        backgroundColor: isDark ? '#09090B' : '#FAF8F5',
-        color: isDark ? '#F4F4F5' : '#0F172A',
-      }}
-    >
-      {/* Top Minimal Header */}
-      <header className="h-16 px-6 sm:px-10 max-w-[1200px] w-full mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect
-              x="2.5"
-              y="2.5"
-              width="11.5"
-              height="11.5"
-              rx="2"
-              stroke={isDark ? '#F4F4F5' : '#0F172A'}
-              strokeWidth="1.8"
-            />
-            <rect
-              x="10"
-              y="10"
-              width="11.5"
-              height="11.5"
-              rx="2"
-              stroke="#059669"
-              strokeWidth="1.8"
-            />
-          </svg>
-          <div className="flex flex-col leading-none">
-            <span className="text-[16px] font-bold tracking-tight">VeriTM</span>
-            <span
-              className="text-[10.5px] font-mono mt-1"
-              style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
+    <div className="min-h-screen w-full flex flex-col justify-between bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Header — 56px tall */}
+      <header className="h-14 border-b border-[var(--border)] bg-[var(--bg-surface)]">
+        <div className="h-full max-w-[1280px] mx-auto px-4 sm:px-8 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
             >
-              Verified Legacy Modernization
+              <rect
+                x="2.5"
+                y="2.5"
+                width="11.5"
+                height="11.5"
+                rx="2"
+                stroke="var(--text-primary)"
+                strokeWidth="1.8"
+              />
+              <rect
+                x="10"
+                y="10"
+                width="11.5"
+                height="11.5"
+                rx="2"
+                stroke="var(--verified)"
+                strokeWidth="1.8"
+              />
+            </svg>
+            <span className="text-[16px] font-semibold tracking-tight">
+              VeriTM
             </span>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-          title={`Switch to ${isDark ? 'light' : 'dark'} mode`}
-          className="w-9 h-9 rounded-full border flex items-center justify-center transition-colors"
-          style={{
-            borderColor: isDark ? '#27272A' : '#E2E0D8',
-            backgroundColor: isDark ? '#111113' : '#FFFFFF',
-            color: isDark ? '#F4F4F5' : '#334155',
-          }}
-        >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${isDark ? 'light' : 'dark'} theme`}
+            title={`Switch to ${isDark ? 'light' : 'dark'} theme`}
+            className="w-10 h-10 rounded-[6px] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center transition-colors"
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
       </header>
 
-      {/* Center Hero + Two Spacious Side-by-Side Cards */}
-      <main className="flex-1 w-full max-w-[1120px] mx-auto px-6 py-8 sm:py-12 flex flex-col justify-center gap-10">
-        {/* Hero */}
-        <section className="text-center max-w-[740px] mx-auto space-y-4">
-          <div
-            className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border font-mono text-[10.5px] tracking-[0.1em] uppercase"
-            style={{
-              borderColor: isDark ? '#27272A' : '#E2E0D8',
-              backgroundColor: isDark ? '#111113' : '#FFFFFF',
-              color: isDark ? '#10B981' : '#059669',
-            }}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
-            <span>Verified AI Modernization Engine</span>
-          </div>
-
-          <h1 className="text-[40px] sm:text-[52px] font-bold tracking-[-0.03em] leading-[1.08]">
-            Modernize your{' '}
-            <span style={{ color: '#059669' }}>legacy stack</span> with proof.
+      {/* Main */}
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-12 flex flex-col justify-center gap-10">
+        <section className="max-w-[720px] space-y-3">
+          <h1 className="text-[32px] sm:text-[40px] font-semibold tracking-[-0.025em] leading-[1.12] text-[var(--text-primary)]">
+            Modernize legacy code with proof it is safe
           </h1>
-
-          <p
-            className="text-[16px] sm:text-[17px] leading-relaxed"
-            style={{ color: isDark ? '#A1A1AA' : '#475569' }}
-          >
-            Transform an entire legacy website end-to-end with VeriTwin — or
-            rewrite and verify individual code modules with VeriModern.
+          <p className="text-[16px] text-[var(--text-secondary)] leading-relaxed">
+            Use VeriTwin to audit and modernize a full web application, or open
+            VeriModern to translate and verify individual C modules.
           </p>
         </section>
 
-        {/* Two Side-by-Side CivicSahay-Inspired Portal Cards */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-          {/* LEFT CARD: Crisp White — VeriTwin */}
-          <div
-            className="rounded-2xl border p-8 flex flex-col justify-between gap-7 transition-all duration-200"
-            style={{
-              backgroundColor: isDark ? '#141417' : '#FFFFFF',
-              borderColor: isDark ? '#27272A' : '#E6E4DC',
-              color: isDark ? '#F4F4F5' : '#0F172A',
-            }}
-          >
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-3">
-                <div
-                  className="w-11 h-11 rounded-xl border flex items-center justify-center"
-                  style={{
-                    backgroundColor: isDark ? '#1C1C21' : '#F8FAFC',
-                    borderColor: isDark ? '#2E2E36' : '#E2E8F0',
-                  }}
-                >
-                  <Globe className="w-5 h-5" style={{ color: '#059669' }} />
-                </div>
-                <span
-                  className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full border"
-                  style={{
-                    backgroundColor: isDark
-                      ? 'rgba(16, 185, 129, 0.1)'
-                      : 'rgba(5, 150, 105, 0.08)',
-                    borderColor: isDark
-                      ? 'rgba(16, 185, 129, 0.3)'
-                      : 'rgba(5, 150, 105, 0.25)',
-                    color: isDark ? '#10B981' : '#059669',
-                  }}
-                >
-                  Full App Suite
+          {/* VeriTwin */}
+          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-8 flex flex-col justify-between gap-8">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5 text-[var(--primary)]">
+                <Globe className="w-4 h-4" />
+                <span className="text-[13px] font-medium">
+                  Full application audit
                 </span>
               </div>
-
-              <div className="space-y-1.5">
-                <h2 className="text-[26px] font-bold tracking-tight">
+              <div className="space-y-1">
+                <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
                   VeriTwin
                 </h2>
-                <div
-                  className="text-[13px] font-medium"
-                  style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
-                >
-                  Full Website &amp; App Modernization
-                </div>
+                <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
+                  Review uploaded legacy projects or the ShopTwin demo with
+                  secret redaction, side-by-side code diff, and verification
+                  evidence.
+                </p>
               </div>
-
-              <p
-                className="text-[14px] leading-relaxed"
-                style={{ color: isDark ? '#D4D4D8' : '#475569' }}
-              >
-                Connect or upload your legacy website, scrub secrets locally,
-                run the VeriModern engine underneath, and launch a verified
-                modern website side-by-side.
-              </p>
-
-              <ul className="space-y-2.5 pt-1">
-                {VERITWIN_BULLETS.map((item) => (
+              <ul className="space-y-2 pt-2">
+                {VERITWIN_POINTS.map((pt) => (
                   <li
-                    key={item}
-                    className="flex items-start gap-2.5 text-[13.5px]"
-                    style={{ color: isDark ? '#D4D4D8' : '#334155' }}
+                    key={pt}
+                    className="flex items-start gap-2.5 text-[14px] text-[var(--text-secondary)]"
                   >
-                    <Check
-                      className="w-4 h-4 shrink-0 mt-0.5"
-                      style={{ color: '#059669' }}
-                    />
-                    <span>{item}</span>
+                    <Check className="w-4 h-4 text-[var(--verified)] shrink-0 mt-0.5" />
+                    <span>{pt}</span>
                   </li>
                 ))}
               </ul>
@@ -229,75 +153,39 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onLaunchVeriTwin}
-              className="w-full h-12 rounded-xl text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-92"
-              style={{
-                backgroundColor: isDark ? '#F4F4F5' : '#0F172A',
-                color: isDark ? '#09090B' : '#FFFFFF',
-              }}
+              className="h-10 px-4 rounded-[6px] bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--btn-primary-text)] text-[13px] font-medium inline-flex items-center justify-center gap-2 self-start transition-colors"
             >
-              <span>Launch VeriTwin</span>
+              <span>Open VeriTwin</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* RIGHT CARD: Sleek Deep Obsidian Dark Card (#0B1120) — VeriModern */}
-          <div
-            className="rounded-2xl border p-8 flex flex-col justify-between gap-7 transition-all duration-200"
-            style={{
-              backgroundColor: '#0B1120',
-              borderColor: '#1E293B',
-              color: '#F8FAFC',
-            }}
-          >
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-3">
-                <div
-                  className="w-11 h-11 rounded-xl border flex items-center justify-center"
-                  style={{
-                    backgroundColor: '#111C33',
-                    borderColor: '#253552',
-                  }}
-                >
-                  <Code2 className="w-5 h-5" style={{ color: '#10B981' }} />
-                </div>
-                <span
-                  className="font-mono text-[10px] uppercase tracking-wider px-2.5 py-1 rounded-full border"
-                  style={{
-                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                    borderColor: 'rgba(16, 185, 129, 0.35)',
-                    color: '#34D399',
-                  }}
-                >
-                  Engine Lab
+          {/* VeriModern */}
+          <div className="rounded-[10px] border border-[var(--border)] bg-[var(--bg-surface)] p-8 flex flex-col justify-between gap-8">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5 text-[var(--verified)]">
+                <Code2 className="w-4 h-4" />
+                <span className="text-[13px] font-medium">
+                  Module verification lab
                 </span>
               </div>
-
-              <div className="space-y-1.5">
-                <h2 className="text-[26px] font-bold tracking-tight text-white">
+              <div className="space-y-1">
+                <h2 className="text-[20px] font-semibold text-[var(--text-primary)]">
                   VeriModern
                 </h2>
-                <div className="text-[13px] font-medium text-[#94A3B8]">
-                  Code-Only Engine &amp; Verification Lab
-                </div>
+                <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
+                  Rewrite C modules into Python 3 with differential testing,
+                  auto-repair, and cryptographic proof.
+                </p>
               </div>
-
-              <p className="text-[14px] leading-relaxed text-[#CBD5E1]">
-                Modernize individual legacy code modules (C → Python 3) with
-                local AST secret scrubbing, 1,000 live differential test cases,
-                auto-repair, and cryptographic proof.
-              </p>
-
-              <ul className="space-y-2.5 pt-1">
-                {VERIMODERN_BULLETS.map((item) => (
+              <ul className="space-y-2 pt-2">
+                {VERIMODERN_POINTS.map((pt) => (
                   <li
-                    key={item}
-                    className="flex items-start gap-2.5 text-[13.5px] text-[#E2E8F0]"
+                    key={pt}
+                    className="flex items-start gap-2.5 text-[14px] text-[var(--text-secondary)]"
                   >
-                    <Check
-                      className="w-4 h-4 shrink-0 mt-0.5"
-                      style={{ color: '#10B981' }}
-                    />
-                    <span>{item}</span>
+                    <Check className="w-4 h-4 text-[var(--verified)] shrink-0 mt-0.5" />
+                    <span>{pt}</span>
                   </li>
                 ))}
               </ul>
@@ -306,31 +194,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={onLaunchVeriModern}
-              className="w-full h-12 rounded-xl bg-[#10B981] hover:bg-[#059669] text-[#052E16] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="h-10 px-4 rounded-[6px] border border-[var(--border)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)] text-[13px] font-medium inline-flex items-center justify-center gap-2 self-start transition-colors"
             >
-              <span>Launch VeriModern</span>
+              <span>Open VeriModern</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </section>
       </main>
 
-      {/* Bottom 4-Stat Proof Bar (Full-Width Crisp Strip — Live Values Only) */}
-      <footer
-        className="w-full border-t transition-colors duration-200"
-        style={{
-          backgroundColor: isDark ? '#111113' : '#FFFFFF',
-          borderColor: isDark ? '#27272A' : '#E6E4DC',
-        }}
-      >
-        <div
-          className="max-w-[1120px] mx-auto px-6 py-5 grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x"
-          style={{ borderColor: isDark ? '#27272A' : '#E6E4DC' }}
-        >
-          <div className="py-2 md:py-0 md:pr-6 text-center">
-            <div className="font-mono tabular-nums text-[22px] font-bold">
+      {/* Live metrics footer (only measured data shown; action when unmeasured) */}
+      <footer className="border-t border-[var(--border)] bg-[var(--bg-surface)]">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-5 flex flex-wrap items-center gap-x-10 gap-y-4">
+          <div>
+            <div className="text-[13px] text-[var(--text-secondary)]">
+              Throughput speedup
+            </div>
+            <div className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums">
               {speedup !== null ? (
-                <span style={{ color: '#059669' }}>
+                <span className="text-[var(--verified)]">
                   {speedup.toFixed(2)}×
                 </span>
               ) : (
@@ -338,90 +220,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   type="button"
                   onClick={onRunLoadTest}
                   disabled={isLoadTesting}
-                  className="inline-flex items-center gap-1.5 text-[14px] font-medium hover:underline"
-                  style={{ color: '#2563EB' }}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--primary)] hover:underline"
                 >
                   {isLoadTesting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
-                    <Play className="w-3 h-3 fill-current" />
+                    <Play className="w-4 h-4" />
                   )}
-                  <span>{isLoadTesting ? 'Measuring…' : 'Run Live Test'}</span>
+                  <span>{isLoadTesting ? 'Measuring…' : 'Run live test'}</span>
                 </button>
               )}
             </div>
-            <div
-              className="text-[11.5px] mt-1"
-              style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
-            >
-              Faster Throughput
-            </div>
           </div>
 
-          <div
-            className="py-2 md:py-0 md:px-6 text-center"
-            style={{ borderColor: isDark ? '#27272A' : '#E6E4DC' }}
-          >
-            <div
-              className="font-mono tabular-nums text-[22px] font-bold"
-              style={{
-                color:
-                  parityPct === null
-                    ? undefined
-                    : parityPct >= 100
-                      ? '#059669'
-                      : '#DC2626',
-              }}
-            >
-              {parityPct !== null ? `${parityPct.toFixed(0)}%` : '—'}
+          {parityPct !== null && (
+            <div>
+              <div className="text-[13px] text-[var(--text-secondary)]">
+                Behavioral parity
+              </div>
+              <div
+                className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums"
+                style={{
+                  color: parityPct >= 100 ? 'var(--verified)' : 'var(--risk)',
+                }}
+              >
+                {parityPct.toFixed(1)}%
+              </div>
             </div>
-            <div
-              className="text-[11.5px] mt-1"
-              style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
-            >
-              Behavioral Parity
-            </div>
-          </div>
+          )}
 
-          <div
-            className="py-2 md:py-0 md:px-6 text-center"
-            style={{ borderColor: isDark ? '#27272A' : '#E6E4DC' }}
-          >
-            <div
-              className="font-mono tabular-nums text-[22px] font-bold"
-              style={{
-                color:
-                  costDeltaPct !== null && costDeltaPct <= 0
-                    ? '#059669'
-                    : undefined,
-              }}
-            >
-              {costDeltaPct !== null
-                ? `${costDeltaPct > 0 ? '+' : ''}${costDeltaPct.toFixed(1)}%`
-                : '—'}
+          {costDeltaPct !== null && (
+            <div>
+              <div className="text-[13px] text-[var(--text-secondary)]">
+                Compute cost delta
+              </div>
+              <div
+                className="mt-0.5 font-mono text-[16px] font-semibold tabular-nums"
+                style={{
+                  color: costDeltaPct <= 0 ? 'var(--verified)' : 'var(--warning)',
+                }}
+              >
+                {costDeltaPct > 0 ? '+' : ''}
+                {costDeltaPct.toFixed(1)}%
+              </div>
             </div>
-            <div
-              className="text-[11.5px] mt-1"
-              style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
-            >
-              Compute Cost
-            </div>
-          </div>
-
-          <div
-            className="py-2 md:py-0 md:pl-6 text-center"
-            style={{ borderColor: isDark ? '#27272A' : '#E6E4DC' }}
-          >
-            <div className="font-mono tabular-nums text-[22px] font-bold">
-              1,000+
-            </div>
-            <div
-              className="text-[11.5px] mt-1"
-              style={{ color: isDark ? '#A1A1AA' : '#64748B' }}
-            >
-              Live Test Cases
-            </div>
-          </div>
+          )}
         </div>
       </footer>
     </div>
