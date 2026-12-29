@@ -7,7 +7,11 @@ import sqlite3
 import threading
 from datetime import datetime, timezone
 
-MODERN_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "modern.db")
+MODERN_DB_PATH = (
+    "/tmp/modern.db"
+    if os.getenv("VERCEL")
+    else os.path.join(os.path.dirname(__file__), "..", "..", "modern.db")
+)
 
 _DB_LOCK = threading.Lock()
 _SHARED_CONN: sqlite3.Connection | None = None

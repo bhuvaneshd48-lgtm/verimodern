@@ -9,7 +9,13 @@ import type {
   UploadModernizeResult,
 } from './types';
 
-const API_BASE = 'http://localhost:8000';
+const API_BASE =
+  (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '') ||
+  (typeof window !== 'undefined' &&
+  (window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1')
+    ? 'http://localhost:8000'
+    : '');
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -156,4 +162,30 @@ export async function uploadAndModernize(
     throw new Error(`HTTP ${res.status}: ${text}`);
   }
   return (await res.json()) as UploadModernizeResult;
+}
+
+export interface ConnectUrlResponse {
+  mode: 'github_source' | 'website_audit';
+  source_url: string;
+  filename?: string;
+  upload_result?: UploadModernizeResult;
+  audit?: {
+    status_code: number;
+    latency_ms: number;
+    title: string;
+    size_kb: number;
+    forms_count: number;
+    inputs_count: number;
+    scripts_count: number;
+    missing_security_headers: string[];
+    content_type: string;
+    honest_note: string;
+  };
+}
+
+export async function connectLegacyUrl(url: string): Promise<ConnectUrlResponse> {
+  return requestJson<ConnectUrlResponse>('/api/connect-url', {
+    method: 'POST',
+    body: JSON.stringify({ url }),
+  });
 }

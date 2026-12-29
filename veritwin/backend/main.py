@@ -27,6 +27,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+load_dotenv(BACKEND_DIR.parent.parent / ".env")
 load_dotenv(BACKEND_DIR.parent / ".env")
 load_dotenv(BACKEND_DIR / ".env")
 
@@ -950,18 +951,21 @@ def _run_uploaded_benchmark(legacy_code: str, modern_code: str, total_cases: int
         ),
     )
 
-    with tempfile.TemporaryDirectory(prefix="veritwin_bench_") as tmpdir:
+    with tempfile.TemporaryDirectory(prefix="veritwin_bench_", ignore_cleanup_errors=True) as tmpdir:
         leg_db = str(Path(tmpdir) / "legacy.db")
         mod_db = str(Path(tmpdir) / "modern.db")
         orig_cwd = os.getcwd()
         orig_connect = sqlite3.connect
+        open_conns: list[sqlite3.Connection] = []
 
         def _make_scoped_connect(default_db: str):
             def _connect(database: Any = ":memory:", *args: Any, **kwargs: Any):
                 db_str = str(database)
                 if db_str != ":memory:" and not os.path.isabs(db_str):
                     db_str = os.path.join(tmpdir, f"{Path(default_db).stem}_{Path(db_str).name}")
-                return orig_connect(db_str, *args, **kwargs)
+                conn = orig_connect(db_str, *args, **kwargs)
+                open_conns.append(conn)
+                return conn
             return _connect
 
         try:
@@ -1040,6 +1044,11 @@ def _run_uploaded_benchmark(legacy_code: str, modern_code: str, total_cases: int
         finally:
             sqlite3.connect = orig_connect
             os.chdir(orig_cwd)
+            for c in open_conns:
+                try:
+                    c.close()
+                except Exception:
+                    pass
             # Cleanly close pooled WAL connections created during the temp benchmark
             for ns in (locals().get("mod_ns"),):
                 if isinstance(ns, dict) and isinstance(ns.get("_WAL_CONNECTIONS"), dict):
@@ -1082,7 +1091,14 @@ def _deterministic_refactor(scrubbed: str, language: str, filename: str) -> tupl
             py_lines.append('    """Translated entry point preserving C scalar semantics."""')
             py_lines.append("    raise NotImplementedError('Run full Docker verification with live Gemini API.')")
             py_lines.append("")
-        changes.append("Scrubbed C source and prepared typed Python 3 target module.")
+        if not sigs or all(fn == "main" for fn, _ in sigs):
+            py_lines.append("def main() -> int:")
+            py_lines.append('    """NOT TRANSLATED: Live Gemini API unavailable to translate C main()."""')
+            py_lines.append("    raise NotImplementedError('Configure GEMINI_API_KEY to translate this C file.')")
+            py_lines.append("")
+            changes.append("C main() detected; configure GEMINI_API_KEY for full translation.")
+        else:
+            changes.append("Scrubbed C source and prepared typed Python 3 target module.")
         modern = "\n".join(py_lines)
 
     if "__REDACTED_SECRET_" in scrubbed:
@@ -1214,19 +1230,30 @@ async def upload_modernize(
             from google.genai import types
 
             client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-            prompt = (
-                f"Modernize this scrubbed legacy {language.upper()} file into clean, safe, modular Python 3. "
-                "Split monolithic procedural functions into small single-responsibility helper functions "
-                "(_compute_subtotal, _compute_discounts, _compute_gst, _compute_shipping, _is_cod_eligible, _persist_order) "
-                "keeping the exact same public entry-point function name, parameter names, and return values. "
-                "Use persistent SQLite WAL connection pooling (PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;) "
-                "initializing schema once, parameterized SQL '?' queries, typed except sqlite3.Error handlers, "
-                "and os.getenv(...) for credentials. Keep all __REDACTED_SECRET_N__ placeholders intact. "
-                'Return JSON {"modern_code": "...", "summary_changes": ["...", "..."]}.\n\n'
-                f"Filename: {primary_legacy_file}\n\n{scrubbed_code}"
-            )
+            if language == "c":
+                prompt = (
+                    "Translate this scrubbed legacy C file into clean, idiomatic, runnable Python 3. "
+                    "Preserve exact behavior, control flow, prompts, printf/scanf formatting, and C integer semantics "
+                    "(use int(a / b) for truncating division and math.fmod for signed remainder if negative values occur). "
+                    "If it defines main(), include `if __name__ == '__main__': main()`. "
+                    "Keep all __REDACTED_SECRET_N__ placeholders intact. "
+                    'Return JSON {"modern_code": "...", "summary_changes": ["...", "..."]}.\n\n'
+                    f"Filename: {primary_legacy_file}\n\n{scrubbed_code}"
+                )
+            else:
+                prompt = (
+                    f"Modernize this scrubbed legacy {language.upper()} file into clean, safe, modular Python 3. "
+                    "Split monolithic procedural functions into small single-responsibility helper functions "
+                    "(_compute_subtotal, _compute_discounts, _compute_gst, _compute_shipping, _is_cod_eligible, _persist_order) "
+                    "keeping the exact same public entry-point function name, parameter names, and return values. "
+                    "Use persistent SQLite WAL connection pooling (PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;) "
+                    "initializing schema once, parameterized SQL '?' queries, typed except sqlite3.Error handlers, "
+                    "and os.getenv(...) for credentials. Keep all __REDACTED_SECRET_N__ placeholders intact. "
+                    'Return JSON {"modern_code": "...", "summary_changes": ["...", "..."]}.\n\n'
+                    f"Filename: {primary_legacy_file}\n\n{scrubbed_code}"
+                )
             resp = client.models.generate_content(
-                model=os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash"),
+                model=os.getenv("GEMINI_MODEL") or os.getenv("GEMINI_FALLBACK_MODEL") or "gemini-3.5-flash-lite",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
@@ -1652,3 +1679,155 @@ def get_graph() -> GraphPayload:
         mismatch_count=harness["mismatches"],
         active_trace_ids=_LAST_TRACE_IDS,
     )
+
+
+from pydantic import BaseModel
+
+
+class ConnectUrlRequest(BaseModel):
+    url: str
+
+
+@app.post("/api/connect-url")
+async def connect_legacy_url(req: ConnectUrlRequest) -> dict[str, Any]:
+    """Connect a real GitHub repo/file URL or audit a live public website URL."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    raw_url = req.url.strip()
+    if not raw_url:
+        raise HTTPException(status_code=400, detail="URL is required.")
+    if not raw_url.startswith(("http://", "https://")):
+        raw_url = f"https://{raw_url}"
+
+    parsed = urllib.parse.urlparse(raw_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise HTTPException(status_code=400, detail="Only valid http/https URLs are supported.")
+
+    host = parsed.netloc.lower()
+
+    # Case 1: GitHub repository / file URL -> fetch real source and run real upload_modernize pipeline
+    if host in {"github.com", "www.github.com", "raw.githubusercontent.com"}:
+        fetch_url = ""
+        filename = "imported.c"
+        if host == "raw.githubusercontent.com":
+            fetch_url = raw_url
+            filename = parsed.path.rstrip("/").split("/")[-1] or "imported.c"
+        else:
+            parts = [p for p in parsed.path.split("/") if p]
+            if len(parts) < 2:
+                raise HTTPException(status_code=400, detail="Use a GitHub repo or file URL like https://github.com/owner/repo")
+            owner, repo = parts[0], parts[1].removesuffix(".git")
+            if len(parts) >= 5 and parts[2] == "blob":
+                ref = parts[3]
+                file_path = "/".join(parts[4:])
+                fetch_url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{file_path}"
+                filename = parts[-1]
+            else:
+                ref = parts[3] if len(parts) >= 4 and parts[2] == "tree" else ""
+                subpath = "/".join(parts[4:]) if len(parts) >= 5 and parts[2] == "tree" else ""
+                api_url = f"https://api.github.com/repos/{owner}/{repo}/contents/{subpath}".rstrip("/")
+                if ref:
+                    api_url += f"?ref={urllib.parse.quote(ref)}"
+                api_req = urllib.request.Request(
+                    api_url,
+                    headers={"User-Agent": "VeriTM/2.0", "Accept": "application/vnd.github+json"},
+                )
+                try:
+                    with urllib.request.urlopen(api_req, timeout=10) as api_resp:
+                        entries = json.loads(api_resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as exc:
+                    raise HTTPException(status_code=502, detail=f"GitHub API returned HTTP {exc.code}.") from exc
+                except Exception as exc:
+                    raise HTTPException(status_code=502, detail=f"Failed to list GitHub repo: {exc}") from exc
+
+                if not isinstance(entries, list):
+                    entries = [entries]
+                src_files = [
+                    e for e in entries
+                    if isinstance(e, dict)
+                    and e.get("type") == "file"
+                    and str(e.get("name", "")).lower().endswith((".c", ".py", ".h"))
+                    and e.get("download_url")
+                ]
+                if not src_files:
+                    raise HTTPException(status_code=404, detail="No .c, .h, or .py files found in that GitHub repo path.")
+                chosen = next((f for f in src_files if str(f["name"]).lower().endswith((".c", ".py"))), src_files[0])
+                fetch_url = str(chosen["download_url"])
+                filename = str(chosen["name"])
+
+        file_req = urllib.request.Request(fetch_url, headers={"User-Agent": "VeriTM/2.0"})
+        try:
+            with urllib.request.urlopen(file_req, timeout=10) as resp:
+                raw_bytes = resp.read(512 * 1024 + 1)
+        except urllib.error.HTTPError as exc:
+            raise HTTPException(status_code=502, detail=f"GitHub file fetch returned HTTP {exc.code}.") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Failed to fetch source file: {exc}") from exc
+
+        if len(raw_bytes) > 512 * 1024:
+            raise HTTPException(status_code=413, detail="Remote file exceeds 512 KB limit.")
+
+        source_text = raw_bytes.decode("utf-8", errors="replace")
+        modernize_result = await upload_modernize(file=None, code=source_text, filename=filename)
+        return {
+            "mode": "github_source",
+            "source_url": fetch_url,
+            "filename": filename,
+            "upload_result": modernize_result,
+        }
+
+    # Case 2: Public website URL -> live HTTP surface & security-header audit (honest: backend code is private)
+    import ssl
+    try:
+        import certifi
+        ssl_ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        ssl_ctx = ssl.create_default_context()
+
+    t0 = time.perf_counter()
+    site_req = urllib.request.Request(raw_url, headers={"User-Agent": "VeriTM-SurfaceAuditor/2.0"})
+    try:
+        with urllib.request.urlopen(site_req, timeout=10, context=ssl_ctx) as resp:
+            body_bytes = resp.read(512 * 1024)
+            status_code = resp.status
+            headers = {k.lower(): v for k, v in resp.headers.items()}
+            final_url = resp.geturl()
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"Target site returned HTTP {exc.code}.") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach {raw_url}: {exc}") from exc
+
+    latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+    html = body_bytes.decode("utf-8", errors="replace")
+    title_match = re.search(r"<title[^>]*>(.*?)</title>", html, flags=re.I | re.S)
+    title = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else "(no <title>)"
+    forms_count = len(re.findall(r"<form\b", html, flags=re.I))
+    inputs_count = len(re.findall(r"<input\b", html, flags=re.I))
+    scripts_count = len(re.findall(r"<script\b", html, flags=re.I))
+
+    required_headers = [
+        "content-security-policy",
+        "strict-transport-security",
+        "x-content-type-options",
+        "x-frame-options",
+    ]
+    missing_headers = [h for h in required_headers if h not in headers]
+
+    return {
+        "mode": "website_audit",
+        "source_url": final_url,
+        "audit": {
+            "status_code": status_code,
+            "latency_ms": latency_ms,
+            "title": title,
+            "size_kb": round(len(body_bytes) / 1024, 1),
+            "forms_count": forms_count,
+            "inputs_count": inputs_count,
+            "scripts_count": scripts_count,
+            "missing_security_headers": missing_headers,
+            "content_type": headers.get("content-type", "unknown"),
+            "honest_note": "Live public surface fetched and audited. Server-side backend code is private — paste a GitHub repo URL or upload .c/.py/.zip for full white-box parity verification.",
+        },
+    }

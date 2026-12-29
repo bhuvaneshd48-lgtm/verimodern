@@ -3,6 +3,7 @@ import { ChevronDown, FileCheck2, Folder, Sun, Moon } from 'lucide-react';
 import {
   approveDelta,
   approveRules,
+  connectLegacyUrl,
   dualRunCheckout,
   extractRules,
   fetchGraph,
@@ -267,6 +268,47 @@ export function App() {
         err instanceof Error
           ? `Pipeline failed: ${err.message}`
           : 'Backend unreachable on port 8000.'
+      );
+      setUserStep('upload');
+    }
+  };
+
+  const handleConnectUrl = async (url: string) => {
+    setErrorToast(null);
+    setConnectedUrl(url);
+    setUserFlowMode('url');
+    setUserStep('pipeline');
+    setPipelineStage(1);
+    setPipelineNote(`Fetching live target ${url}…`);
+
+    try {
+      const res = await connectLegacyUrl(url);
+      if (res.mode === 'github_source' && res.upload_result) {
+        setUploadResult(res.upload_result);
+        setUserFlowMode('upload');
+        setActiveWorkspace('upload');
+        setPipelineStage(4);
+        setPipelineNote(
+          `Fetched ${res.filename ?? 'source'} from GitHub and completed live AST + verification pipeline.`
+        );
+        setUserStep('results');
+        return;
+      }
+
+      if (res.mode === 'website_audit' && res.audit) {
+        const a = res.audit;
+        setPipelineStage(4);
+        setPipelineNote(
+          `Live surface audited (${a.status_code}, ${a.latency_ms} ms, ${a.forms_count} form(s), ${a.scripts_count} script(s)).`
+        );
+        setErrorToast(
+          `Audited ${res.source_url}: HTTP ${a.status_code} · ${a.latency_ms} ms · "${a.title}" · ${a.forms_count} form(s) · ${a.inputs_count} input(s) · ${a.scripts_count} script(s) · Missing headers: ${a.missing_security_headers.join(', ') || 'None'}. (Backend source is private — paste a GitHub repo URL or upload .c/.py/.zip for white-box parity.)`
+        );
+        setUserStep('upload');
+      }
+    } catch (err) {
+      setErrorToast(
+        err instanceof Error ? `URL connect failed: ${err.message}` : 'Failed to connect URL.'
       );
       setUserStep('upload');
     }
@@ -650,7 +692,7 @@ export function App() {
           graph={graph}
           loadTest={loadTest}
           onUploadFile={handleUserUpload}
-          onConnectUrl={(url) => void handleRunLiveDualPipeline('url', url)}
+          onConnectUrl={(url) => void handleConnectUrl(url)}
           onRunShopTwinDemo={() => void handleRunLiveDualPipeline('shoptwin')}
           onStartNew={() => {
             setUploadResult(null);
