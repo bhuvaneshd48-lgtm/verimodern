@@ -6,6 +6,7 @@ import type {
   MetricsResponse,
   ParityDiffResult,
   PluginConfig,
+  UploadModernizeResult,
 } from './types';
 
 const API_BASE = 'http://localhost:8000';
@@ -139,4 +140,20 @@ export async function resetDemoBug(): Promise<{
   return requestJson('/api/demo/reset-bug', {
     method: 'POST',
   });
+}
+
+export async function uploadAndModernize(
+  file: File
+): Promise<UploadModernizeResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch(`${API_BASE}/api/upload-modernize`, {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`HTTP ${res.status}: ${text}`);
+  }
+  return (await res.json()) as UploadModernizeResult;
 }

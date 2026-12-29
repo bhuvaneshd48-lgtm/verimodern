@@ -153,3 +153,61 @@ export interface MetricsResponse {
   approved_deltas: string[];
   plugins: PluginConfig;
 }
+
+export interface UploadedFileEntry {
+  path: string;
+  language: string;
+  lines: number;
+  size_bytes: number;
+}
+
+export interface ScrubberFinding {
+  file: string;
+  line: number;
+  category: 'hardcoded_secret' | 'sql_injection' | 'bare_except' | string;
+  redacted_token: string;
+}
+
+export interface UploadModernizeResult {
+  project_name: string;
+  archive_filename: string;
+  filename: string;
+  primary_legacy_file: string;
+  language: 'python' | 'c';
+  files: UploadedFileEntry[];
+  preview_html: string | null;
+  secrets_redacted: Array<{
+    identifier: string;
+    placeholder: string;
+    line: number;
+    type: string;
+  }>;
+  scrubber_findings: ScrubberFinding[];
+  raw_secrets_sent_to_llm: number;
+  legacy_code: string;
+  scrubbed_code: string;
+  modern_code: string;
+  legacy_loc: number;
+  modern_loc: number;
+  legacy_cc: number;
+  modern_cc: number;
+  legacy_mi: number;
+  modern_mi: number;
+  benchmark_mode: 'live_100_case' | 'static_ast_only' | string;
+  benchmarked_function: string | null;
+  accuracy_pct: number | null;
+  tests_passed: number;
+  tests_total: number;
+  legacy_ms: number | null;
+  modern_ms: number | null;
+  speedup_x: number | null;
+  efficiency_gain_pct: number | null;
+  cost_savings_pct: number | null;
+  security_before: number;
+  security_after: number;
+  ast_valid: boolean;
+  ast_error: string | null;
+  sha256_hash: string;
+  source: 'gemini_live' | 'deterministic_refactor';
+  summary_changes: string[];
+}

@@ -52,7 +52,12 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -232,7 +237,7 @@ def _run_sandbox(
             for param in contract["parameters"]
         ],
     }
-    return call_sandbox(harness, modern_code, func_spec, test_count=50)
+    return call_sandbox(harness, modern_code, func_spec, test_count=1000)
 
 
 def _harness_c(contract: dict[str, Any], raw_c: str = "") -> str:

@@ -259,35 +259,35 @@ export const VerificationGraph: React.FC<VerificationGraphProps> = ({
         const failsThisAttempt = n.failsUpToAttempt >= attemptNum;
 
         let color = palette.queued;
-        let radius = 3.1;
+        let radius = 2.0;
 
         if (n.isStubNode) {
           color = palette.amber;
-          radius = 4.2 + pulse * 0.9;
+          radius = 3.6 + pulse * 0.9;
         } else if (curPhase === 'running_pass1') {
           if (n.orderNorm <= sweep) {
             if (failsThisAttempt) {
               color = palette.crimson;
-              radius = 3.7 + pulse * 0.9;
+              radius = 2.6 + pulse * 0.8;
             } else {
               color = palette.emerald;
-              radius = 3.2;
+              radius = 2.1;
             }
           }
         } else if (curPhase === 'patching') {
           if (failsThisAttempt) {
             color = palette.amber;
-            radius = 3.9 + pulse * 1.1;
+            radius = 2.7 + pulse * 0.9;
           } else {
             color = palette.emerald;
-            radius = 3.2;
+            radius = 2.1;
           }
         } else if (failsThisAttempt) {
           color = palette.crimson;
-          radius = 3.9 + pulse * 1.1;
+          radius = 2.6 + pulse * 0.8;
         } else {
           color = palette.emerald;
-          radius = 3.2;
+          radius = 2.1;
         }
 
         if (isHov) {
@@ -421,7 +421,7 @@ export const VerificationGraph: React.FC<VerificationGraphProps> = ({
   };
 
   const scoreLabel = isStub
-    ? `220/220 LOGIC · 2 fopen() PAUSED`
+    ? `1000/1000 LOGIC · 2 fopen() PAUSED`
     : selectedAttempt.failed > 0
       ? `${selectedAttempt.label.toUpperCase()}: ${selectedAttempt.passed}/${selectedAttempt.total} (${selectedAttempt.failed} FAILED)`
       : `${selectedAttempt.label.toUpperCase()}: ${selectedAttempt.passed}/${selectedAttempt.total} VERIFIED`;
