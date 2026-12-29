@@ -13,7 +13,11 @@ GLOBAL_TXN_COUNTER = 1000
 LAST_ERR_MSG = ""
 BIG_BILLION_FLAG_2019 = False
 SERVICEABLE_PINS = {"560064", "560001", "560038", "110001", "400001", "700001", "600001"}
-LEGACY_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "legacy.db")
+LEGACY_DB_PATH = (
+    "/tmp/legacy.db"
+    if os.getenv("VERCEL")
+    else os.path.join(os.path.dirname(__file__), "..", "legacy.db")
+)
 
 
 def _init_legacy_db() -> None:

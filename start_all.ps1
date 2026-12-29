@@ -7,7 +7,12 @@ $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $VenvPython = Join-Path $RepoRoot "backend\.venv\Scripts\python.exe"
 
 if (-not (Test-Path $VenvPython)) {
-    throw "Python virtualenv not found at $VenvPython"
+    $GlobalPython = (Get-Command python -ErrorAction SilentlyContinue).Source
+    if (-not $GlobalPython) {
+        throw "Neither backend\.venv\Scripts\python.exe nor global python was found."
+    }
+    Write-Host "Using global python: $GlobalPython" -ForegroundColor Yellow
+    $VenvPython = $GlobalPython
 }
 
 Write-Host "Starting VeriTM full stack..." -ForegroundColor Cyan
@@ -27,10 +32,17 @@ Start-Process powershell -ArgumentList @(
 )
 
 # 3. VeriTM Portal & VeriTwin Frontend (:5173)
+$VeriTwinFrontend = Join-Path $RepoRoot "veritwin\frontend"
+if (-not (Test-Path (Join-Path $VeriTwinFrontend "node_modules"))) {
+    $SiblingFrontend = Join-Path (Split-Path -Parent $RepoRoot) "veritwin\frontend"
+    if (Test-Path (Join-Path $SiblingFrontend "node_modules")) {
+        $VeriTwinFrontend = $SiblingFrontend
+    }
+}
 Start-Process powershell -ArgumentList @(
     "-NoExit",
     "-Command",
-    "Set-Location '$RepoRoot\veritwin\frontend'; npm run dev -- --port 5173"
+    "Set-Location '$VeriTwinFrontend'; npm run dev -- --port 5173"
 )
 
 # 4. VeriModern Studio v2 Frontend (:5174)
